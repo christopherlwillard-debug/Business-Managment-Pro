@@ -9,13 +9,13 @@ import {
   useMap,
 } from "react-leaflet";
 import type { DoneCallback, GridLayerOptions } from "leaflet";
-import * as turf from "@turf/turf";
 import "leaflet/dist/leaflet.css";
 import {
   parseAerialMapGeometry,
   type AerialMapResult,
   type LatLng,
 } from "./aerialQuoteMapUtils";
+import { lengthFeet, squareFeet } from "./aerialQuoteMeasurementGeometry";
 import {
   buildArcGisImageTileUrl,
   getStateImagerySource,
@@ -55,28 +55,6 @@ type Props = {
   onApply: (result: AerialMapResult) => void;
   className?: string;
 };
-
-function squareFeet(points: LatLng[]): number {
-  if (points.length < 3) return 0;
-  const ring = points.map(([lat, lng]) => [lng, lat] as [number, number]);
-  ring.push(ring[0]);
-  try {
-    return turf.area(turf.polygon([ring])) * 10.764;
-  } catch {
-    return 0;
-  }
-}
-
-function lengthFeet(points: LatLng[], close = false): number {
-  if (points.length < 2) return 0;
-  const coordinates = points.map(([lat, lng]) => [lng, lat] as [number, number]);
-  if (close) coordinates.push(coordinates[0]);
-  try {
-    return turf.length(turf.lineString(coordinates), { units: "kilometers" }) * 3280.84;
-  } catch {
-    return 0;
-  }
-}
 
 function FlyTo({ center, zoom }: { center: LatLng | null; zoom: number }) {
   const map = useMap();

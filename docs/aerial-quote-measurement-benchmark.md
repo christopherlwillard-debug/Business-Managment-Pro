@@ -22,7 +22,7 @@ This confirms the Turf-based unit conversion for known coordinates. It does **no
 
 ## Draw-and-save workflow verification
 
-The existing Aerial Quote map, imagery, and launch utility tests pass (7 tests total). The map geometry test confirms that polygon and line coordinates can be encoded into measurement notes and restored. It does not exercise a signed-in browser session, create a measurement revision, or verify a database save.
+The Aerial Quote geometry, map persistence-helper, and imagery tests pass (7 tests total). The automated dimension checks assert the standard field's area is within 1 sq ft, its length, width, and goal-line spacing are each within 0.1 ft, and its perimeter is within 1 ft. The geometry persistence-helper test confirms that polygon and line coordinates can be encoded into measurement notes and restored. These tests do not exercise a signed-in browser session, create a measurement revision, or verify a database save.
 
 The available Aerial Quote preview opened to the BuildPro sign-in screen and returned HTTP 401 for the protected app. I did not attempt to bypass authentication. Therefore no saved area or length from Rash Stadium, Reitz Bowl, or Ken Hunt Stadium can be reported as an actual Aerial Quote measurement.
 
