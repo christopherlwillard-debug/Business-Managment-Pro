@@ -800,6 +800,30 @@ and client associations must not cross legal-business boundaries.
 **Status:** Accepted
 **Date:** 2026-11-12
 
+## ADR-037
+
+**Title:** Eligible Aerial Quote drafts are recalculated in place
+
+**Decision:** Update an existing Aerial Quote only when it is an unsent `draft`
+with no quote-event history and no linked job. Keep its property and customer
+associations fixed during the edit. Recalculate from the saved measurement
+revision and each selected pricing-profile version through the existing
+server-side Aerial Quote calculation path. Do not create a second estimate row.
+
+**Reason:** Contractors can correct an eligible quote without creating duplicate
+estimate records, while sent, accepted, authorized, or otherwise historical
+quotes remain unchanged.
+
+**Rejected Alternatives:**
+
+- Reusing the generic estimate update with browser-supplied line items, which
+  bypasses Aerial Quote profile recalculation.
+- Copying an existing quote into a new Work in Progress estimate, which creates
+  a duplicate estimate record.
+
+**Status:** Accepted
+**Date:** 2026-11-19
+
 ## ADR-035: Manual-first Aerial Quote estimates
 
 **Decision:** Add business-scoped properties, append-only numeric measurement revisions, and versioned service pricing profiles. Route all calculations through one API-side engine and create standard draft estimates with an internal calculation snapshot. Keep tax in the existing estimate flow. Do not integrate map imagery or geometry until Google access restrictions and written measurement/storage rights are verified.

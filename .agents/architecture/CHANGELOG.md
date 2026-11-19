@@ -960,6 +960,14 @@ Created the four-document architecture governance system:
 - Kept unfinished work out of Quote Center stages and blocked customer preview,
   delivery events, and PDF generation until preparation. No new table,
   production migration, deployment, or imagery/licensing change was made.
+- Added edit-in-place for existing Aerial Quote drafts only while they remain
+  unsent, have no quote-history events or linked job, and retain their existing
+  property/customer associations.
+- Split the measurement editor, service pricing, and quote summary into focused
+  presentation components; preserved the full-width map and responsive layout.
+- Verified app and API typechecks/build, 23 focused API tests, and authenticated
+  read-only desktop (1440px) and mobile (402px) browser checks. No writes or
+  production access occurred during visual verification.
 
 ## 2026-11-18
 

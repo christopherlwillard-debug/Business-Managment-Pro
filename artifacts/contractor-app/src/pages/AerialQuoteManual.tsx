@@ -4,6 +4,11 @@ import { useListProspects, useCreateProspect } from "@workspace/api-client-react
 import { useBusiness } from "@/contexts/BusinessContext";
 import { useToast } from "@/hooks/use-toast";
 import AerialQuoteMap from "./AerialQuoteMap";
+import {
+  AerialQuoteMeasurementEditor,
+  AerialQuoteServicesPanel,
+  AerialQuoteSummary,
+} from "./AerialQuotePanels";
 import { aerialMapGeometryNote, getAerialMapGeometryJson } from "./aerialQuoteMapUtils";
 import {
   latestMeasurementRevision,
@@ -124,6 +129,7 @@ export default function AerialQuoteManual() {
   const [isEditingProperty, setIsEditingProperty] = useState(false);
   const [showPropertyForm, setShowPropertyForm] = useState(() => shouldShowNewPropertyForm(launchParams));
   const [propertyDetailsOpen, setPropertyDetailsOpen] = useState(false);
+  const [propertyPickerOpen, setPropertyPickerOpen] = useState(false);
   const [measurementSource, setMeasurementSource] = useState<"manual" | "on_site">("manual");
   const [entries, setEntries] = useState<Entry[]>([emptyEntry()]);
   const [measurementNotes, setMeasurementNotes] = useState("");
@@ -162,8 +168,19 @@ export default function AerialQuoteManual() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const workDraftIdRef = useRef<number | null>(workDraftId);
   const latestDraftPayload = useRef<AerialQuoteWorkInProgressInput | null>(null);
+  const savedEditFingerprint = useRef<string | null>(null);
 
   const selectedProperty = properties.find(item => item.id === propertyId);
+  const existingEstimateFingerprint = JSON.stringify({
+    title: estimateTitle,
+    propertyId,
+    prospectId,
+    revisionId,
+    measurementSource,
+    entries,
+    measurementNotes,
+    services: serviceSelections,
+  });
   const prospectRows = prospectsQuery.data ?? [];
   const propertyEstimates = estimates.filter(estimate =>
     (propertyId != null && estimate.propertyId === propertyId)
@@ -254,7 +271,7 @@ export default function AerialQuoteManual() {
     setClients(clientRows);
     setEstimates(estimateRows);
     setWorkInProgress(draftRows);
-    if (!workDraftIdRef.current && propertyId != null) {
+    if (!quoteEstimateId && !workDraftIdRef.current && propertyId != null) {
       const resumable = draftRows.find(item => item.propertyId === propertyId);
       if (resumable) {
         workDraftIdRef.current = resumable.id;
@@ -295,7 +312,7 @@ export default function AerialQuoteManual() {
     void refreshBase()
       .catch(err => setError(err instanceof Error ? err.message : "Could not load aerial quote data."))
       .finally(() => setBaseLoading(false));
-  }, [businessId, prospectId]);
+  }, [businessId, prospectId, quoteEstimateId]);
 
   useEffect(() => {
     if (!propertyId) {
@@ -338,7 +355,7 @@ export default function AerialQuoteManual() {
   }, [serviceKey]);
 
   useEffect(() => {
-    if (!businessId || !workDraftId) return;
+    if (!businessId || !workDraftId || quoteEstimateId) return;
     let cancelled = false;
     void getAerialQuoteWorkInProgress(workDraftId, { businessId }).then(saved => {
       if (cancelled) return;
@@ -381,7 +398,7 @@ export default function AerialQuoteManual() {
         setMeasurementCategory(builder.measurementCategory ?? "");
         setUnit(builder.unit ?? "sq_ft");
       }
-      setCalculation({ lineItems: saved.lineItems, subtotal: saved.subtotal });
+      setCalculation({ lineItems: saved.lineItems, subtotal: saved.subtotal, total: saved.total });
       setWorkSaveStatus("saved");
       setDraftHydrated(true);
     }).catch(err => {
@@ -391,7 +408,7 @@ export default function AerialQuoteManual() {
       }
     });
     return () => { cancelled = true; };
-  }, [businessId, workDraftId]);
+  }, [businessId, workDraftId, quoteEstimateId]);
 
   useEffect(() => {
     if (!businessId || !quoteEstimateId) return;
@@ -443,6 +460,14 @@ export default function AerialQuoteManual() {
   }, [quoteEstimateId, editEstimateData, propertyId, revisionsForPropertyId, revisions]);
 
   useEffect(() => {
+    if (quoteEstimateId && editEstimateData && !measurementDirty && revisionId
+      && hydratedEditEstimate.current === quoteEstimateId
+      && savedEditFingerprint.current === null) {
+      savedEditFingerprint.current = existingEstimateFingerprint;
+    }
+  }, [quoteEstimateId, editEstimateData, measurementDirty, revisionId, existingEstimateFingerprint]);
+
+  useEffect(() => {
     if (!businessId || !draftHydrated || quoteEstimateId) return;
     const started = propertyId != null || prospectId != null || newProspect
       || propertyForm.label.trim() !== "" || propertyForm.street.trim() !== ""
@@ -489,7 +514,7 @@ export default function AerialQuoteManual() {
         });
         workDraftIdRef.current = response.id;
         setWorkDraftId(response.id);
-        setCalculation({ lineItems: response.lineItems, subtotal: response.subtotal });
+        setCalculation({ lineItems: response.lineItems, subtotal: response.subtotal, total: response.total });
         setWorkSaveStatus("saved");
         setWorkInProgress(current => [response, ...current.filter(item => item.id !== response.id)]);
       }).catch(err => {
@@ -521,14 +546,17 @@ export default function AerialQuoteManual() {
 
   useEffect(() => {
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
-      if (workSaveStatus === "saving" || workSaveStatus === "error") {
+      const existingDraftHasUnsavedEdits = quoteEstimateId != null
+        && savedEditFingerprint.current != null
+        && savedEditFingerprint.current !== existingEstimateFingerprint;
+      if (workSaveStatus === "saving" || workSaveStatus === "error" || existingDraftHasUnsavedEdits) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
-  }, [workSaveStatus]);
+  }, [workSaveStatus, quoteEstimateId, existingEstimateFingerprint]);
 
   function notifyError(err: unknown) {
     const message = err instanceof Error ? err.message : "Request failed.";
@@ -709,7 +737,75 @@ export default function AerialQuoteManual() {
     try {
       await saveQueue.current;
       const result = await getAerialQuoteWorkInProgress(workDraftId, { businessId });
-      setCalculation({ lineItems: result.lineItems, subtotal: result.subtotal });
+      setCalculation({ lineItems: result.lineItems, subtotal: result.subtotal, total: result.total });
+    } catch (err) { notifyError(err); } finally { setBusy(false); }
+  }
+
+  async function saveDraftNow() {
+    if (quoteEstimateId) {
+      await updateExistingEstimate();
+      return;
+    }
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const payload = latestDraftPayload.current;
+    if (!payload && !workDraftIdRef.current) return;
+    setBusy(true);
+    setWorkSaveStatus("saving");
+    const saveTask = saveQueue.current.then(async () => {
+      if (!payload) return;
+      const response = await saveAerialQuoteWorkInProgress({
+        ...payload,
+        estimateId: workDraftIdRef.current,
+      });
+      workDraftIdRef.current = response.id;
+      setWorkDraftId(response.id);
+      setCalculation({ lineItems: response.lineItems, subtotal: response.subtotal, total: response.total });
+      setWorkSaveStatus("saved");
+      setWorkInProgress(current => [response, ...current.filter(item => item.id !== response.id)]);
+    });
+    saveQueue.current = saveTask.then(() => undefined, () => undefined);
+    try {
+      await saveTask;
+      setWorkSaveStatus("saved");
+      toast({ title: "Work in Progress saved" });
+    } catch (err) {
+      setWorkSaveStatus("error");
+      notifyError(err);
+    } finally { setBusy(false); }
+  }
+
+  async function updateExistingEstimate() {
+    if (!businessId || !quoteEstimateId || !propertyId || !revisionId || !serviceSelections.length
+      || measurementDirty || isEditingProperty || !selectedProperty || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await updateAerialQuoteEstimate(quoteEstimateId, {
+        businessId,
+        title: estimateTitle.trim() || "Aerial Quote",
+        propertyId,
+        prospectId,
+        clientId: selectedProperty.clientId ?? null,
+        measurementRevisionId: revisionId,
+        measurementSource,
+        measurementEntries: entries,
+        measurementNotes: measurementNotes || null,
+        services: serviceSelections,
+        draftState: {},
+      });
+      const updatedCalculation = {
+        lineItems: updated.lineItems ?? [],
+        subtotal: Number(updated.subtotal ?? 0),
+        total: Number(updated.total ?? 0),
+      };
+      setCalculation(updatedCalculation);
+      setEditEstimateData((current: any) => ({ ...current, ...updated, measurementRevisionId: revisionId, services: serviceSelections }));
+      savedEditFingerprint.current = existingEstimateFingerprint;
+      await refreshBase();
+      toast({ title: "Estimate draft updated", description: "The saved pricing profiles were recalculated on the server." });
     } catch (err) { notifyError(err); } finally { setBusy(false); }
   }
 
@@ -796,6 +892,80 @@ export default function AerialQuoteManual() {
     ? [selectedProperty.street, selectedProperty.city, selectedProperty.state, selectedProperty.zip].filter(Boolean).join(", ")
     : [propertyForm.street, propertyForm.city, propertyForm.state, propertyForm.zip].filter(Boolean).join(", ");
 
+  function selectMeasurementRevision(id: number | null) {
+    setRevisionSelectionInitializedFor(propertyId);
+    setRevisionId(id);
+    const revision = revisions.find(item => item.id === id);
+    if (revision) {
+      setEntries(revision.entries);
+      setMeasurementSource(revision.source);
+      setMeasurementNotes(revision.notes ?? "");
+      setMeasurementDirty(false);
+    } else {
+      setEntries([emptyEntry()]);
+      setMeasurementNotes("");
+      setMeasurementDirty(true);
+    }
+    setCalculation(null);
+  }
+
+  function changeMeasurementSource(source: "manual" | "on_site") {
+    setMeasurementSource(source);
+    setMeasurementDirty(true);
+    setCalculation(null);
+  }
+
+  function removeMeasurement(index: number) {
+    setEntries(current => current.length > 1 ? current.filter((_, row) => row !== index) : [emptyEntry()]);
+    setMeasurementDirty(true);
+    setCalculation(null);
+  }
+
+  function addMeasurement() {
+    setEntries(current => [...current, emptyEntry()]);
+    setMeasurementDirty(true);
+    setCalculation(null);
+  }
+
+  function changeMeasurementNotes(notes: string) {
+    setMeasurementNotes(notes);
+    setMeasurementDirty(true);
+    setCalculation(null);
+  }
+
+  function changeBuilderField(field: string, value: string) {
+    switch (field) {
+      case "profileName": setProfileName(value); break;
+      case "componentLabel": setComponentLabel(value); break;
+      case "componentCategory": setComponentCategory(value); break;
+      case "componentBasis": setComponentBasis(value as typeof componentBasis); break;
+      case "chargeType": setChargeType(value as typeof chargeType); break;
+      case "rate": setRate(value); break;
+      case "measurementCategory": setMeasurementCategory(value); break;
+      case "measurementKind": setMeasurementKind(value as typeof measurementKind); break;
+      case "unit": setUnit(value as Entry["unit"]); break;
+      case "marginMode": setMarginMode(value as typeof marginMode); break;
+      case "marginPercent": setMarginPercent(value); break;
+      case "minimumCharge": setMinimumCharge(value); break;
+      case "quantityRounding": setQuantityRounding(value as typeof quantityRounding); break;
+      case "roundingIncrement": setRoundingIncrement(value); break;
+    }
+  }
+
+  function addPricingComponent() {
+    setProfileComponents([...profileComponents, {
+      label: componentLabel.trim(),
+      category: componentCategory.trim(),
+      basis: componentBasis,
+      chargeType,
+      amount: Number(rate),
+      ...(chargeType === "per_unit" ? { measurementCategory: measurementCategory.trim(), kind: measurementKind, unit } : {}),
+    }]);
+    setComponentLabel("");
+    setComponentCategory("");
+    setRate("");
+  }
+
   return (
     <main className="aq-workspace min-h-[100dvh] w-full flex-1 overflow-y-auto px-3 pb-28 pt-3 sm:px-5 sm:pt-5 lg:px-7">
       <div className="w-full space-y-4">
@@ -838,9 +1008,9 @@ export default function AerialQuoteManual() {
           </div>
         </section>}
 
-        {workDraftId != null && <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,.5fr)]">
-          <p role="status" className="mb-0 self-center text-xs">{workSaveStatus === "saving" ? "Saving Work in Progress…" : workSaveStatus === "error" ? "Autosave failed. Keep this page open." : "Work in Progress · All changes saved"}</p>
-          <label>Work in Progress name<input aria-label="Work in Progress name" value={estimateTitle} onChange={e => setEstimateTitle(e.target.value)} /></label>
+        {(workDraftId != null || quoteEstimateId != null) && <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,.5fr)]">
+          <p role="status" className="mb-0 self-center text-xs">{quoteEstimateId ? "Editing an existing unsent estimate. Changes stay here until you update the draft." : workSaveStatus === "saving" ? "Saving Work in Progress…" : workSaveStatus === "error" ? "Autosave failed. Keep this page open." : "Work in Progress · All changes saved"}</p>
+          <label>{quoteEstimateId ? "Estimate draft name" : "Work in Progress name"}<input aria-label={quoteEstimateId ? "Estimate draft name" : "Work in Progress name"} value={estimateTitle} onChange={e => setEstimateTitle(e.target.value)} /></label>
         </div>}
 
         <section className="aq-panel grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-4" aria-label="Property workspace">
@@ -851,11 +1021,18 @@ export default function AerialQuoteManual() {
             </div>
             <h2 className="mb-1 mt-1 truncate text-xl">{mapPropertyLabel}</h2>
             <p className="mb-0 truncate text-sm">{formattedAddress || "Choose or add a property to begin."}</p>
+            <div className="mt-3 flex gap-5">
+              <div className="aq-stat"><strong>{revisionsForPropertyId === propertyId ? revisions.length : "—"}</strong><span>Revisions</span></div>
+              <div className="aq-stat"><strong>{propertyEstimates.length}</strong><span>Quotes</span></div>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">
             {selectedProperty ? <>
-              <button type="button" onClick={() => propertySelectRef.current?.focus()}>Change property</button>
-              <button type="button" onClick={beginEditProperty}>Edit property</button>
+              {!quoteEstimateId && <button type="button" onClick={() => {
+                setPropertyPickerOpen(current => !current);
+                window.setTimeout(() => propertySelectRef.current?.focus(), 0);
+              }}>{propertyPickerOpen ? "Close property chooser" : "Change property"}</button>}
+              {!quoteEstimateId && <button type="button" onClick={beginEditProperty}>Edit property</button>}
             </> : <>
               <button type="button" onClick={() => {
                 if (!startSeparateWorkDraft()) return;
@@ -871,15 +1048,15 @@ export default function AerialQuoteManual() {
               }}>Add property</button>
             </>}
           </div>
-          <div className="grid gap-2 sm:col-span-2 sm:grid-cols-[minmax(160px,.7fr)_minmax(220px,1.1fr)_minmax(220px,1.2fr)_auto]">
-            <label>Prospect<select aria-label="Prospect" value={prospectId ?? ""} onChange={e => {
+          {(!selectedProperty || propertyPickerOpen) && <div className="grid gap-2 sm:col-span-2 sm:grid-cols-[minmax(160px,.7fr)_minmax(220px,1.1fr)_minmax(220px,1.2fr)]">
+            <label>Prospect<select aria-label="Prospect" disabled={quoteEstimateId != null} value={prospectId ?? ""} onChange={e => {
               const nextId = e.target.value ? Number(e.target.value) : null;
               if (nextId !== prospectId && !startSeparateWorkDraft()) return;
               setProspectId(nextId); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]); setMeasurementDirty(false);
               setCalculation(null); setNewProspect(false); setShowPropertyForm(true); setPropertyDetailsOpen(true);
             }}><option value="">No prospect selected</option>{prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}</select></label>
             <label>Search properties<input aria-label="Search saved properties" placeholder="Name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} /></label>
-            <label>Saved property<select ref={propertySelectRef} aria-label="Saved property" value={propertyId ?? ""} onChange={e => {
+            <label>Saved property<select ref={propertySelectRef} aria-label="Saved property" disabled={quoteEstimateId != null} value={propertyId ?? ""} onChange={e => {
               const nextId = e.target.value ? Number(e.target.value) : null;
               if (nextId !== propertyId && !startSeparateWorkDraft()) return;
               const existingDraft = nextId == null ? null : workInProgress.find(item => item.propertyId === nextId);
@@ -888,14 +1065,12 @@ export default function AerialQuoteManual() {
               }
               const nextProperty = properties.find(item => item.id === nextId);
               setPropertyId(nextId); setProspectId(nextProperty?.prospectId ?? null); setRevisionId(null);
+              setPropertyPickerOpen(false);
               setMeasurementDirty(true); setCalculation(null); setShowPropertyForm(!nextId); setPropertyDetailsOpen(Boolean(nextId));
               if (isEditingProperty) cancelEditProperty();
             }}><option value="">Choose a property</option>{properties.filter(property => `${property.label} ${property.street} ${property.city} ${property.zip}`.toLowerCase().includes(propertySearch.toLowerCase())).map(property => <option key={property.id} value={property.id}>{property.label} — {[property.city, property.state].filter(Boolean).join(", ")}</option>)}</select></label>
-            <div className="grid grid-cols-2 gap-2 sm:items-end">
-              <div className="aq-stat"><strong>{revisionsForPropertyId === propertyId ? revisions.length : "—"}</strong><span>Revisions</span></div>
-              <div className="aq-stat"><strong>{propertyEstimates.length}</strong><span>Quotes</span></div>
-            </div>
           </div>
+          }
           <details className="sm:col-span-2" open={propertyDetailsOpen} onToggle={event => setPropertyDetailsOpen(event.currentTarget.open)}>
             <summary className="rounded-md border border-[#29495d] px-3 py-2 text-sm font-semibold text-slate-200">Property details, customer link and sharing</summary>
             <div className="mt-3 grid gap-3 border-t border-[#29495d] pt-3">
@@ -907,7 +1082,7 @@ export default function AerialQuoteManual() {
               </div>}
               {selectedProperty && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0b1d2b] p-3">
                 <div><p className="mb-1 font-semibold text-slate-100">{selectedProperty.label}</p><p className="mb-0 text-xs">{selectedProperty.notes || "Property record and customer association"}</p></div>
-                <button type="button" onClick={beginEditProperty}>Edit selected property</button>
+                {!quoteEstimateId && <button type="button" onClick={beginEditProperty}>Edit selected property</button>}
               </div>}
               {selectedProperty?.businessId === businessId && <div className="rounded-lg border border-[#29495d] p-3">
                 <h3>Property access and sharing</h3>
@@ -949,147 +1124,103 @@ export default function AerialQuoteManual() {
           />
         </section>
 
-        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,40fr)_minmax(0,33fr)_minmax(300px,27fr)]">
-          <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-measurements-heading">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div><p className="aq-kicker mb-1">Field record</p><h2 id="aq-measurements-heading" className="mb-1">Measurements</h2><p className="mb-0 text-xs">Edits require a new immutable revision before estimate preparation.</p></div>
-              <span className={`rounded-md px-2.5 py-1.5 text-xs font-bold ${measurementDirty ? "bg-amber-950 text-amber-200" : "bg-emerald-950 text-emerald-200"}`}>{measurementDirty ? "Unsaved changes" : selectedRevision ? `Saved · v${selectedRevision.revision}` : "Not saved"}</span>
-            </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(150px,.7fr)_minmax(180px,1fr)]">
-              <label>Measurement source<select value={measurementSource} onChange={e => { setMeasurementSource(e.target.value as typeof measurementSource); setMeasurementDirty(true); setCalculation(null); }}><option value="manual">Manual entry</option><option value="on_site">On site</option></select></label>
-              <label>Saved revision<select value={revisionId ?? ""} onChange={e => {
-                const id = e.target.value ? Number(e.target.value) : null;
-                setRevisionSelectionInitializedFor(propertyId); setRevisionId(id);
-                const revision = revisions.find(item => item.id === id);
-                if (revision) { setEntries(revision.entries); setMeasurementSource(revision.source); setMeasurementNotes(revision.notes ?? ""); setMeasurementDirty(false); }
-                else { setEntries([emptyEntry()]); setMeasurementNotes(""); setMeasurementDirty(true); }
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,40fr)_minmax(0,33fr)_minmax(270px,27fr)]">
+          <AerialQuoteMeasurementEditor
+            entries={entries}
+            measurementDirty={measurementDirty}
+            measurementSource={measurementSource}
+            revisionId={revisionId}
+            revisions={revisions}
+            selectedRevision={selectedRevision}
+            revisionsForPropertyId={revisionsForPropertyId}
+            propertyId={propertyId}
+            groupedQuantities={groupedQuantities}
+            measurementNotes={measurementNotes}
+            busy={busy}
+            onSourceChange={changeMeasurementSource}
+            onRevisionChange={selectMeasurementRevision}
+            onEntryChange={updateEntry}
+            onRemoveEntry={removeMeasurement}
+            onAddEntry={addMeasurement}
+            onNotesChange={changeMeasurementNotes}
+            onSaveRevision={() => void saveMeasurements()}
+          />
+
+          <AerialQuoteServicesPanel
+            services={services}
+            serviceKey={serviceKey}
+            profileId={profileId}
+            serviceSelections={serviceSelections}
+            profiles={profiles}
+            activeServiceProfiles={activeServiceProfiles}
+            selectedProfile={selectedProfile}
+            profileName={profileName}
+            componentLabel={componentLabel}
+            componentCategory={componentCategory}
+            componentBasis={componentBasis}
+            chargeType={chargeType}
+            measurementKind={measurementKind}
+            measurementCategory={measurementCategory}
+            unit={unit}
+            rate={rate}
+            minimumCharge={minimumCharge}
+            marginMode={marginMode}
+            marginPercent={marginPercent}
+            quantityRounding={quantityRounding}
+            roundingIncrement={roundingIncrement}
+            profileComponents={profileComponents}
+            calculation={calculation}
+            measurementDirty={measurementDirty}
+            busy={busy}
+            businessId={businessId}
+            money={money}
+            onServiceChange={key => {
+              setServiceKey(key);
+              setProfileName(services.find(service => service[0] === key)?.[1] ?? "Service");
+            }}
+            onProfileChange={id => { setProfileId(id); setCalculation(null); }}
+            onAddService={() => {
+              if (selectedProfile) {
+                setServiceSelections(current => [...current, { serviceKey: selectedProfile.serviceKey, profileVersion: selectedProfile.version }]);
                 setCalculation(null);
-              }}><option value="">Choose a revision</option>{revisions.map(revision => <option key={revision.id} value={revision.id}>Revision {revision.revision} · {revision.source} · {new Date(revision.createdAt).toLocaleDateString()}</option>)}</select></label>
-            </div>
-            <div className="mt-4 aq-scroll-table">
-              <div className="aq-table-head"><span>Name</span><span>Category</span><span>Quantity</span><span>Type</span><span>Action</span></div>
-              <div className="space-y-2">
-                {entries.map((entry, index) => <div className="aq-measure-row" key={`${index}-${entry.label}`}>
-                  <div className="aq-row">
-                    <label>Measurement name<input aria-label={`Measurement ${index + 1} name`} value={entry.label} onChange={e => updateEntry(index, { label: e.target.value })} placeholder="Name" /></label>
-                    <label>Category<input aria-label={`Measurement ${index + 1} category`} value={entry.category} onChange={e => updateEntry(index, { category: e.target.value })} placeholder="Category" /></label>
-                    <label>Quantity<input aria-label={`Measurement ${index + 1} quantity`} type="number" min="0" step="any" value={entry.quantity} onChange={e => updateEntry(index, { quantity: Number(e.target.value) })} /></label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <label>Type<select aria-label={`Measurement ${index + 1} type`} value={entry.kind} onChange={e => updateEntry(index, { kind: e.target.value as Entry["kind"], unit: e.target.value === "area" ? "sq_ft" : e.target.value === "length" ? "ft" : "item" })}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
-                      <label>Unit<select aria-label={`Measurement ${index + 1} unit`} value={entry.unit} onChange={e => updateEntry(index, { unit: e.target.value as Entry["unit"] })}>{(["sq_ft", "acre", "sq_yd", "ft", "yd", "mile", "item", "hour"] as const).map(value => <option key={value}>{value}</option>)}</select></label>
-                    </div>
-                    <button type="button" className="aq-danger" aria-label={`Remove ${entry.label || `measurement ${index + 1}`}`} onClick={() => {
-                      setEntries(current => current.length > 1 ? current.filter((_, row) => row !== index) : [emptyEntry()]);
-                      setMeasurementDirty(true); setCalculation(null);
-                    }}>Remove</button>
-                  </div>
-                </div>)}
-              </div>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <button type="button" onClick={() => { setEntries(current => [...current, emptyEntry()]); setMeasurementDirty(true); setCalculation(null); }}>Add measurement</button>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{Object.entries(groupedQuantities).map(([unitName, quantity]) => <span key={unitName}><span className="text-slate-400">Total {unitName.replaceAll("_", " ")}:</span> <strong className="text-cyan-200">{quantity.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></span>)}</div>
-            </div>
-            <label className="mt-3">Measurement notes<textarea value={measurementNotes} onChange={e => { setMeasurementNotes(e.target.value); setMeasurementDirty(true); setCalculation(null); }} /></label>
-            {measurementDirty && <p role="status" className="mb-0 mt-3 rounded-md border border-amber-500/30 bg-amber-950/45 px-3 py-2 text-xs text-amber-100">Save a new revision to use these edits in a calculation. Previous revisions remain unchanged.</p>}
-            <button type="button" className="aq-primary mt-3 w-full sm:w-auto" disabled={busy || !propertyId || revisionsForPropertyId !== propertyId || !measurementDirty} onClick={() => void saveMeasurements()}>Save new measurement revision</button>
-          </section>
+              }
+            }}
+            onRemoveService={key => {
+              setServiceSelections(current => current.filter(item => item.serviceKey !== key));
+              setCalculation(null);
+            }}
+            onVersionChange={(key, profileVersion) => {
+              setServiceSelections(current => current.map(item => item.serviceKey === key ? { ...item, profileVersion } : item));
+              setCalculation(null);
+            }}
+            onBuilderChange={changeBuilderField}
+            onRemoveComponent={index => setProfileComponents(profileComponents.filter((_, row) => row !== index))}
+            onAddComponent={addPricingComponent}
+            onSaveProfile={() => void saveProfile()}
+          />
 
-          <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-services-heading">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div><p className="aq-kicker mb-1">Rate book</p><h2 id="aq-services-heading" className="mb-1">Services &amp; pricing</h2><p className="mb-0 text-xs">Profile versions are saved to each selected service.</p></div>
-              <span className="aq-service-chip px-2 py-1 text-xs">{serviceSelections.length} selected</span>
-            </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <label>Service<select value={serviceKey} onChange={e => { const key = e.target.value as typeof serviceKey; setServiceKey(key); setProfileName(services.find(service => service[0] === key)?.[1] ?? "Service"); }} >{services.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-              <label>Saved pricing profile<select value={profileId ?? ""} onChange={e => { setProfileId(e.target.value ? Number(e.target.value) : null); setCalculation(null); }}><option value="">Choose profile version</option>{activeServiceProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.displayName} · v{profile.version}</option>)}</select></label>
-            </div>
-            <button type="button" className="aq-primary mt-3" disabled={!selectedProfile || serviceSelections.some(item => item.serviceKey === selectedProfile?.serviceKey)} onClick={() => {
-              if (selectedProfile) { setServiceSelections(current => [...current, { serviceKey: selectedProfile.serviceKey, profileVersion: selectedProfile.version }]); setCalculation(null); }
-            }}>Add service to quote</button>
-            <div className="mt-3 space-y-2" aria-label="Selected services">
-              {serviceSelections.length === 0 && <p className="rounded-md border border-dashed border-[#36576b] p-3 text-sm">Choose a saved profile version, then add the service to this quote.</p>}
-              {serviceSelections.map(selection => {
-                const profile = profiles.find(item => item.serviceKey === selection.serviceKey && item.version === selection.profileVersion);
-                const savedComponents = (profile?.rules as { components?: DraftComponent[] } | undefined)?.components ?? [];
-                return <div key={selection.serviceKey} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#29495d] bg-[#0b1d2b] p-3 text-sm">
-                  <div className="min-w-0"><strong className="text-slate-100">{profile?.displayName ?? selection.serviceKey.replaceAll("_", " ")}</strong><p className="mb-0 mt-1 text-xs">Profile v{selection.profileVersion} · {profile?.serviceKey?.replaceAll("_", " ") ?? selection.serviceKey}</p>
-                    {savedComponents.map((component, index) => <p key={`${component.label}-${index}`} className="mb-0 mt-1 text-xs text-slate-300">{component.label} · {component.chargeType === "fixed" ? "Fixed" : `${money(component.amount)} / ${component.unit ?? "unit"}`} · {component.basis.replaceAll("_", " ")}</p>)}
-                  </div>
-                  <button type="button" className="aq-danger" onClick={() => { setServiceSelections(current => current.filter(item => item.serviceKey !== selection.serviceKey)); setCalculation(null); }}>Remove</button>
-                </div>;
-              })}
-            </div>
-
-            <details className="mt-4 border-t border-[#29495d] pt-3">
-              <summary className="rounded-md py-2 text-sm font-semibold text-cyan-200">Manage pricing profiles and versions</summary>
-              <div className="mt-3">
-              <p className="aq-kicker mb-1">Profile version builder</p>
-              <p className="mb-3 text-xs">Set approved rates and save as a new version. Existing versions stay available.</p>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <label>Profile name<input value={profileName} onChange={e => setProfileName(e.target.value)} /></label>
-                <label>Component name<input value={componentLabel} onChange={e => setComponentLabel(e.target.value)} /></label>
-                <label>Component category<input value={componentCategory} onChange={e => setComponentCategory(e.target.value)} /></label>
-                <label>Rate basis<select value={componentBasis} onChange={e => setComponentBasis(e.target.value as typeof componentBasis)}><option value="customer_rate">Customer rate</option><option value="direct_cost">Direct cost</option></select></label>
-                <label>Charge type<select value={chargeType} onChange={e => setChargeType(e.target.value as typeof chargeType)}><option value="per_unit">Per unit</option><option value="fixed">Fixed</option></select></label>
-                <label>Rate<input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></label>
-                {chargeType === "per_unit" && <>
-                  <label>Measurement category<input value={measurementCategory} onChange={e => setMeasurementCategory(e.target.value)} /></label>
-                  <label>Measurement type<select value={measurementKind} onChange={e => setMeasurementKind(e.target.value as typeof measurementKind)}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
-                  <label>Unit<select value={unit} onChange={e => setUnit(e.target.value as Entry["unit"])}>{(["sq_ft", "acre", "sq_yd", "ft", "yd", "mile", "item", "hour"] as const).map(value => <option key={value}>{value}</option>)}</select></label>
-                </>}
-                <label>Profit mode<select value={marginMode} onChange={e => setMarginMode(e.target.value as typeof marginMode)}><option value="none">None</option><option value="markup">Markup</option><option value="target_margin">Target margin</option></select></label>
-                <label>Profit rate (%)<input type="number" min="0" max="99.99" step="0.01" value={marginPercent} onChange={e => setMarginPercent(e.target.value)} /></label>
-                <label>Minimum service charge<input type="number" min="0" step="0.01" value={minimumCharge} onChange={e => setMinimumCharge(e.target.value)} /></label>
-                <label>Quantity rounding<select value={quantityRounding} onChange={e => setQuantityRounding(e.target.value as typeof quantityRounding)}><option value="none">None</option><option value="up">Up</option><option value="nearest">Nearest</option><option value="down">Down</option></select></label>
-                <label>Rounding increment<input type="number" min="0.000001" step="any" value={roundingIncrement} onChange={e => setRoundingIncrement(e.target.value)} /></label>
-              </div>
-              {profileComponents.length > 0 && <ul className="mt-3 space-y-2 rounded-lg border border-[#29495d] p-3 text-sm">
-                {profileComponents.map((component, index) => <li key={`${component.label}-${index}`} className="flex flex-wrap items-center justify-between gap-2"><span>{component.label} · {component.basis} · {component.chargeType}</span><span>{component.amount} {component.unit ?? "fixed"} <button type="button" className="aq-danger ml-2" onClick={() => setProfileComponents(profileComponents.filter((_, row) => row !== index))}>Remove</button></span></li>)}
-              </ul>}
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" disabled={!componentLabel.trim() || !componentCategory.trim() || !rate} onClick={() => {
-                  setProfileComponents([...profileComponents, { label: componentLabel.trim(), category: componentCategory.trim(), basis: componentBasis, chargeType, amount: Number(rate), ...(chargeType === "per_unit" ? { measurementCategory: measurementCategory.trim(), kind: measurementKind, unit } : {}) }]);
-                  setComponentLabel(""); setComponentCategory(""); setRate("");
-                }}>Add component</button>
-                <button type="button" className="aq-gold" disabled={busy || !businessId || (!profileComponents.length && (!componentLabel.trim() || !componentCategory.trim() || !rate))} onClick={() => void saveProfile()}>Save new profile version</button>
-              </div>
-              </div>
-            </details>
-          </section>
-
-          <aside className="aq-summary-sticky aq-panel p-3 sm:p-4" aria-label="Quote summary">
-            <p className="aq-kicker mb-1">Estimate desk</p><h2 className="mb-3">Quote summary</h2>
-            <dl className="space-y-3 text-sm">
-              <div className="border-b border-[#29495d] pb-2"><dt className="text-xs text-slate-400">Property</dt><dd className="mb-0 mt-1 font-semibold">{mapPropertyLabel}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-slate-400">Customer</dt><dd className="mb-0 text-right">{customerName || "Not linked"}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-slate-400">Services</dt><dd className="mb-0 font-semibold">{serviceSelections.length}</dd></div>
-              <div className="flex justify-between gap-2"><dt className="text-slate-400">Measurement revision</dt><dd className="mb-0 text-right">{selectedRevision ? `v${selectedRevision.revision}` : "Not saved"}</dd></div>
-            </dl>
-            <div className="my-4 border-t border-[#29495d] pt-3">
-              <p className="mb-1 text-xs uppercase tracking-[.12em] text-slate-400">Server-calculated pre-tax subtotal</p>
-              <p className={`aq-summary-total mb-0 text-3xl ${measurementDirty || !calculation ? "text-slate-500" : ""}`}>{!measurementDirty && calculation?.subtotal != null ? money(calculation.subtotal) : "—"}</p>
-              {(measurementDirty || !calculation) && <p className="mb-0 mt-1 text-xs">Save measurements and refresh the server calculation to show current pricing.</p>}
-            </div>
-            <button type="button" className="w-full" disabled={busy || workSaveStatus !== "saved" || !workDraftId} onClick={() => void calculate()}>Refresh server calculation</button>
-            <button type="button" className="aq-gold mt-2 w-full" disabled={busy || workSaveStatus !== "saved" || !workDraftId || !selectedProperty || !revisionId || !serviceSelections.length || measurementDirty || isEditingProperty} onClick={() => void createEstimate()}>{busy ? "Working…" : "Create estimate"}</button>
-            <p className="mb-0 mt-2 text-center text-[11px]">Amounts reflect the latest saved server response only.</p>
-            {calculation && !measurementDirty && <div className="mt-4 border-t border-[#29495d] pt-3">
-              <h3 className="mb-2">Calculated line items</h3>
-              <div className="space-y-2">
-                {calculation.lineItems.map((line: any, index: number) => <div key={`${line.description}-${index}`} className="flex justify-between gap-3 text-xs"><span className="min-w-0">{line.description}<span className="block text-slate-400">{line.quantity} {line.unit}</span></span><strong className="shrink-0">{money(line.total)}</strong></div>)}
-              </div>
-            </div>}
-            {propertyEstimates.length > 0 && <div className="mt-4 border-t border-[#29495d] pt-3">
-              <h3 className="mb-2">Quote history <span className="font-normal text-slate-400">({propertyEstimates.length})</span></h3>
-              <div className="max-h-56 space-y-2 overflow-y-auto">
-                {propertyEstimates.map(estimate => <article key={estimate.id} className="rounded-md border border-[#29495d] bg-[#0b1d2b] p-2 text-xs">
-                  <p className="mb-1 truncate font-semibold text-slate-100">{estimate.title}</p>
-                  <div className="flex items-center justify-between gap-2"><span>{estimate.status} · {money(estimate.total)}</span><a className="text-cyan-200 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" href={`/estimates?open=${estimate.id}`}>Open</a></div>
-                </article>)}
-              </div>
-            </div>}
-          </aside>
+          <AerialQuoteSummary
+            mapPropertyLabel={mapPropertyLabel}
+            customerName={customerName}
+            serviceCount={serviceSelections.length}
+            selectedRevision={selectedRevision}
+            measurementDirty={measurementDirty}
+            calculation={calculation}
+            workDraftId={workDraftId}
+            quoteEstimateId={quoteEstimateId}
+            busy={busy}
+            workSaveStatus={workSaveStatus}
+            selectedProperty={selectedProperty}
+            revisionId={revisionId}
+            hasServices={serviceSelections.length > 0}
+            isEditingProperty={isEditingProperty}
+            propertyEstimates={propertyEstimates}
+            money={money}
+            onSaveDraft={() => void saveDraftNow()}
+            onRefreshCalculation={() => void calculate()}
+            onCreateEstimate={() => void createEstimate()}
+            onUpdateDraft={() => void updateExistingEstimate()}
+          />
         </div>
       </div>
     </main>

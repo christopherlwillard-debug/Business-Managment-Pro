@@ -15,6 +15,7 @@ export type {
   ListContractClientWorkTypesParams,
   GetAerialQuoteWorkInProgressParams,
   CompleteAerialQuoteWorkInProgressParams,
+  GetAerialQuoteEstimateForEditParams,
 } from "./generated/types";
 export {
   PortalCheckSessionBody,

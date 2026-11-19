@@ -65,6 +65,7 @@ const h = vi.hoisted(() => ({
   inserts: [] as unknown[],
   updates: [] as Array<{ table: unknown; values: Record<string, unknown> }>,
   activeEstimate: null as Record<string, any> | null,
+  quoteEvents: [] as Array<{ id: number }>,
 }));
 
 vi.mock("@workspace/db", () => {
@@ -78,6 +79,7 @@ vi.mock("@workspace/db", () => {
     if (table === h.tables.revisions) return [h.revision];
     if (table === h.tables.pricingProfiles) return [h.pricingProfile];
     if (table === h.tables.estimates) return h.activeEstimate ? [h.activeEstimate] : [];
+    if (table === h.tables.quoteEvents) return h.quoteEvents;
     return [];
   };
   const db = {
@@ -227,6 +229,7 @@ beforeEach(() => {
   h.inserts.length = 0;
   h.updates.length = 0;
   h.activeEstimate = null;
+  h.quoteEvents = [];
 });
 
 afterEach(() => {
@@ -438,6 +441,138 @@ describe("Aerial Quote property permission routes", () => {
       },
     });
     expectSelects(propertiesTable, propertyMeasurementRevisionsTable, servicePricingProfileVersionsTable);
+  });
+
+  it("recalculates an eligible Aerial Quote draft in the existing estimate row", async () => {
+    h.activeEstimate = {
+      id: 701,
+      businessId: 11,
+      template: "Aerial Quote",
+      status: "draft",
+      jobId: null,
+      propertyId: 101,
+      prospectId: null,
+      clientId: null,
+      title: "Prior quote",
+      subtotal: "50",
+      total: "50",
+      lineItems: [],
+      calculationSnapshot: { propertyId: 101, measurementRevisionId: 201, services: [] },
+      workAddress: "Old address",
+      createdAt: new Date("2026-11-12T12:00:00.000Z"),
+    };
+    const response = await request(app)
+      .put("/aerial-quote/estimates/701")
+      .send({
+        businessId: 11,
+        title: "Updated snow quote",
+        propertyId: 101,
+        prospectId: null,
+        clientId: null,
+        measurementRevisionId: 201,
+        measurementSource: "manual",
+        measurementEntries: h.revision.entries,
+        measurementNotes: null,
+        services: [{ serviceKey: "snow_removal", profileVersion: 1 }],
+        draftState: {},
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      id: 701,
+      title: "Updated snow quote",
+      template: "Aerial Quote",
+      status: "draft",
+      subtotal: "100",
+      total: "100",
+    });
+    expect(h.inserts).toHaveLength(0);
+    expect(h.updates).toHaveLength(1);
+    expect(h.updates[0]).toMatchObject({
+      table: estimatesTable,
+      values: {
+        template: "Aerial Quote",
+        calculationSnapshot: {
+          propertyId: 101,
+          measurementRevisionId: 201,
+          services: [{ serviceKey: "snow_removal", profileVersion: 1 }],
+        },
+      },
+    });
+    expectSelects(estimatesTable, estimateQuoteEventsTable, propertyMeasurementRevisionsTable, propertiesTable, servicePricingProfileVersionsTable);
+  });
+
+  it("loads editable service selections from an eligible estimate snapshot", async () => {
+    h.activeEstimate = {
+      id: 701,
+      businessId: 11,
+      template: "Aerial Quote",
+      status: "draft",
+      jobId: null,
+      propertyId: 101,
+      prospectId: null,
+      clientId: null,
+      title: "Saved snow quote",
+      subtotal: "100",
+      total: "100",
+      lineItems: [{ id: 1, description: "Parking lot clearing", quantity: 1000, unitCost: 0.1 }],
+      calculationSnapshot: {
+        propertyId: 101,
+        measurementRevisionId: 201,
+        services: [{ serviceKey: "snow_removal", profileVersion: 1, calculation: {} }],
+      },
+      createdAt: new Date("2026-11-12T12:00:00.000Z"),
+    };
+
+    const response = await request(app)
+      .get("/aerial-quote/estimates/701")
+      .query({ businessId: 11 });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      id: 701,
+      measurementRevisionId: 201,
+      services: [{ serviceKey: "snow_removal", profileVersion: 1 }],
+    });
+    expectSelects(estimatesTable, estimateQuoteEventsTable);
+  });
+
+  it("refuses to update an Aerial Quote draft with quote history", async () => {
+    h.activeEstimate = {
+      id: 701,
+      businessId: 11,
+      template: "Aerial Quote",
+      status: "draft",
+      jobId: null,
+      propertyId: 101,
+      prospectId: null,
+      clientId: null,
+      title: "Sent quote",
+      subtotal: "50",
+      total: "50",
+      lineItems: [],
+      calculationSnapshot: { propertyId: 101, measurementRevisionId: 201, services: [] },
+      createdAt: new Date("2026-11-12T12:00:00.000Z"),
+    };
+    h.quoteEvents = [{ id: 808 }];
+
+    const response = await request(app)
+      .put("/aerial-quote/estimates/701")
+      .send({
+        businessId: 11,
+        title: "Must not change",
+        propertyId: 101,
+        measurementRevisionId: 201,
+        measurementSource: "manual",
+        measurementEntries: h.revision.entries,
+        services: [{ serviceKey: "snow_removal", profileVersion: 1 }],
+        draftState: {},
+      });
+
+    expect(response.status).toBe(409);
+    expect(h.updates).toHaveLength(0);
+    expect(h.inserts).toHaveLength(0);
+    expectSelects(estimatesTable, estimateQuoteEventsTable);
   });
 
   it("keeps a prospect association and quote-stage history on a new estimate", async () => {

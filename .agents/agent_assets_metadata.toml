@@ -201,3 +201,59 @@ mtime_ms = 1794956069177
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/81f35e3d-75d7-4f69-aef2-5c45d8b55d48/a004b149-5680-4f48-b6ea-bfefca3a18ee"
 storage_version_token = "1794956088030647"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "Ko6AHIXno_JUI3JNTwhNy"
+uri = "file://generated-artifacts/aerial-quote/desktop-workspace.jpg"
+type = "image"
+title = "Aerial Quote — desktop workspace"
+description = "Authenticated development preview at desktop size; property header and full-width map."
+logical_id = "ac0530ff-8d51-42c8-bead-28b50f9d3566"
+content_hash = "sha256:ae808c91cbf54b216303d9dda78130e809518a418fbe9199cb3271e08bff3310"
+size = 172562
+mtime_ms = 1795106534004
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/ac0530ff-8d51-42c8-bead-28b50f9d3566/596b3ee5-add7-4abf-b4e0-6bd12ffce5d5"
+storage_version_token = "1795106566947092"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "6Czn3xIVLUiTetgawtdV4"
+uri = "file://generated-artifacts/aerial-quote/desktop-estimate-panels.jpg"
+type = "image"
+title = "Aerial Quote — desktop estimate panels"
+description = "Authenticated development preview showing measurements, services and pricing, and quote summary."
+logical_id = "39378c88-2b05-4a5c-8627-a84c068eeff0"
+content_hash = "sha256:5fbbf0cc7cf4413c159e94b82e9c3a624c4dc3ff7e3b7d1c28d5f6e6cb54cc63"
+size = 209988
+mtime_ms = 1795106534021
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/39378c88-2b05-4a5c-8627-a84c068eeff0/f9811236-c58e-4207-849f-851ecd2a7a21"
+storage_version_token = "1795106567753058"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "5uKK5do4wLyN0xj2QtJqf"
+uri = "file://generated-artifacts/aerial-quote/mobile-workspace.jpg"
+type = "image"
+title = "Aerial Quote — mobile workspace"
+description = "Authenticated development preview at 402px mobile width."
+logical_id = "008df1d3-93f8-4eb4-9c80-af05538acc6e"
+content_hash = "sha256:459f6b7c6623d8ce4534b9f6835f0fc3702ffabbdaadc86fc898f6f2b3923488"
+size = 48355
+mtime_ms = 1795106534034
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/008df1d3-93f8-4eb4-9c80-af05538acc6e/0833455d-4b55-4658-8bb3-e9aa336bc450"
+storage_version_token = "1795106568434359"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "KOeuAxSEMoD5nSYnucx98"
+uri = "file://generated-artifacts/aerial-quote/mobile-services-and-summary.jpg"
+type = "image"
+title = "Aerial Quote — mobile services and summary"
+description = "Responsive mobile view of service pricing and quote summary."
+logical_id = "f4a3b005-98a8-4985-b16c-aa8f85c6c20b"
+content_hash = "sha256:99f3cf066438b39382567acc7b22683089dc56e722aad255030931ed1b234f2a"
+size = 42826
+mtime_ms = 1795106534049
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/f4a3b005-98a8-4985-b16c-aa8f85c6c20b/828fcf16-ce99-457d-962c-df52d44914f4"
+storage_version_token = "1795106569744764"
+content_type = "image/jpeg"
