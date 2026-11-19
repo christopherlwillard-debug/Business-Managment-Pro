@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useSearchParams } from "wouter";
+import { useLocation, useSearchParams } from "wouter";
 import {
   useListEstimates, useListClients, useGetSettings,
   useCreateEstimate, useUpdateEstimate, useConvertEstimateToJob,
@@ -19,7 +19,7 @@ import { belongsToSelectedBusiness } from "@/lib/businessOwnership";
 import {
   Calculator, FileText, Plus, Trash2, Edit2, X,
   ChevronRight, Check, Briefcase, DollarSign, Layers, ClipboardList,
-  CreditCard, ExternalLink, Copy, CheckCircle2,
+  CreditCard, ExternalLink, Copy, CheckCircle2, Crosshair, ArrowUpRight,
   Mail,
 } from "lucide-react";
 import { AllTradesCalculator } from "@/components/calculators/AllTradesCalculator";
@@ -781,6 +781,7 @@ export default function Estimates() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [, navigate] = useLocation();
   const { activeBusiness, businesses } = useBusiness();
 
   const createMut   = useCreateEstimate();
@@ -798,7 +799,6 @@ export default function Estimates() {
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
   const [deletingEstimateId, setDeletingEstimateId] = useState<number | null>(null);
   const [converting, setConverting] = useState<number | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>("all");
   const [depositLinkResult, setDepositLinkResult] = useState<{ url: string; title: string } | null>(null);
   const [generatingDepositId, setGeneratingDepositId] = useState<number | null>(null);
   const hasWillardsDivisions = activeBusiness != null
@@ -959,7 +959,8 @@ export default function Estimates() {
 
   const workInProgressEstimates = tabEstimates.filter(estimate => estimate.template === "Aerial Quote Work in Progress");
   const quoteEstimates = tabEstimates.filter(estimate => estimate.template !== "Aerial Quote Work in Progress");
-  const filtered = filterStatus === "all" ? quoteEstimates : quoteEstimates.filter(estimate => estimate.status === filterStatus);
+  const filterStatus = "all";
+  const filtered = quoteEstimates;
   const totals: Record<string, number> = {
     all: quoteEstimates.length,
     draft: quoteEstimates.filter(estimate => estimate.status === "draft").length,
@@ -969,19 +970,22 @@ export default function Estimates() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 rounded-2xl bg-[#071521] p-4 text-[#e8f0f5] sm:p-6">
       {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold text-foreground">Quote Center</h1>
-          <p className="text-muted-foreground mt-1">Create service, maintenance, and project quotes in one place.</p>
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 text-cyan-300"><FileText className="h-6 w-6" /></span>
+            <div><h1 className="text-3xl font-display font-bold tracking-tight text-white">Quotes</h1>
+              <p className="mt-1 text-sm text-slate-400">Create, measure, price, and manage customer quotes in one place.</p></div>
+          </div>
         </div>
         {canEdit("estimates") && canCreateQuote && (
           <button
             onClick={() => activeBusinessLine === "asphalt_sealing" ? setShowTemplatePicker(true) : setModal("create")}
-            className="flex items-center justify-center px-4 py-2.5 rounded-xl font-semibold bg-amber-500 text-white hover:bg-amber-600 shadow-md transition-all hover:shadow-lg active:scale-95 text-sm"
+            className="flex items-center justify-center rounded-xl border border-amber-300/60 bg-gradient-to-b from-amber-300 to-amber-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-md transition-all hover:brightness-105 active:scale-95"
           >
-            <Calculator className="w-4 h-4 mr-2" /> Build Quote
+            <Calculator className="w-4 h-4 mr-2" /> Create Estimate
           </button>
         )}
       </div>
@@ -991,16 +995,30 @@ export default function Estimates() {
         </p>
       )}
 
+      <section aria-label="Quote creation tools" className="grid gap-3 md:grid-cols-3">
+        <button type="button" data-testid="button-build-quote-entry" onClick={() => activeBusinessLine === "asphalt_sealing" ? setShowTemplatePicker(true) : setModal("create")} disabled={!canEdit("estimates") || !canCreateQuote}
+          className="group flex min-h-[92px] items-center gap-4 rounded-xl border border-amber-400/70 bg-amber-400/[0.08] p-4 text-left transition hover:bg-amber-400/[0.14] disabled:opacity-50">
+          <Calculator className="h-9 w-9 shrink-0 text-amber-300" /><span className="min-w-0 flex-1"><span className="block font-bold text-white">Build Quote</span><span className="mt-1 block text-xs text-slate-400">Create a service, maintenance, or project quote.</span></span><ArrowUpRight className="h-5 w-5 text-amber-200 transition group-hover:translate-x-0.5" />
+        </button>
+        <button type="button" data-testid="button-aerial-quote-entry" onClick={() => navigate("/aerial-quote")} disabled={!canEdit("estimates") || !canCreateQuote}
+          className="group flex min-h-[92px] items-center gap-4 rounded-xl border border-cyan-400/70 bg-cyan-400/[0.08] p-4 text-left transition hover:bg-cyan-400/[0.14] disabled:opacity-50">
+          <Crosshair className="h-9 w-9 shrink-0 text-cyan-300" /><span className="min-w-0 flex-1"><span className="block font-bold text-white">Aerial Quote</span><span className="mt-1 block text-xs text-slate-400">Measure a property and build a saved estimate.</span></span><ArrowUpRight className="h-5 w-5 text-cyan-200 transition group-hover:translate-x-0.5" />
+        </button>
+        <button type="button" onClick={() => document.getElementById("quote-list")?.scrollIntoView({ behavior: "smooth" })} data-testid="button-quote-center-entry" className="group flex min-h-[92px] items-center gap-4 rounded-xl border border-sky-400/70 bg-sky-400/[0.08] p-4 text-left transition hover:bg-sky-400/[0.14]">
+          <ClipboardList className="h-9 w-9 shrink-0 text-sky-300" /><span className="min-w-0 flex-1"><span className="block font-bold text-white">Quote Center</span><span className="mt-1 block text-xs text-slate-400">Review drafts, sent quotes, decisions, and history.</span></span><ArrowUpRight className="h-5 w-5 text-sky-200 transition group-hover:translate-x-0.5" />
+        </button>
+      </section>
+
       {/* Business line tabs — only shown in All Businesses mode */}
       {(activeBusiness === null || hasWillardsDivisions) && (
-      <div className="flex gap-1 p-1 bg-gray-100 rounded-xl w-fit">
+       <div className="flex w-fit flex-wrap gap-1 rounded-xl border border-slate-700 bg-slate-900 p-1">
         {(hasWillardsDivisions
           ? [{ id: activeBusiness!.id, slug: "all", name: "All Willard's" }, ...businesses.filter(b => b.legalBusinessId === activeBusiness!.id && b.id !== activeBusiness!.id)]
           : businesses).map(b => (
           <button
             key={b.slug}
-            onClick={() => { setActiveTab(b.slug); setFilterStatus("all"); }}
-            className={`px-5 py-2 rounded-lg text-sm font-semibold transition-all ${activeTab === b.slug ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+            onClick={() => setActiveTab(b.slug)}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-all ${activeTab === b.slug ? "bg-slate-700 text-white shadow-sm" : "text-slate-400 hover:text-white"}`}
           >
             {b.name}
           </button>
@@ -1020,16 +1038,18 @@ export default function Estimates() {
         </div>
       ) : (
         <>
-        {workInProgressEstimates.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5" aria-label="Work in Progress drafts">
-          <div><h2 className="text-lg font-semibold text-amber-950">Work in Progress</h2><p className="mt-1 text-sm text-amber-900">Private Aerial Quote drafts are separate from customer-ready quotes and are never sent until prepared.</p></div>
+        {workInProgressEstimates.length > 0 && <section className="rounded-xl border border-amber-300/30 bg-amber-400/[0.08] p-4 sm:p-5" aria-label="Work in Progress drafts">
+          <div><h2 className="text-lg font-semibold text-amber-100">Work in Progress</h2><p className="mt-1 text-sm text-amber-100/75">Private Aerial Quote drafts are separate from customer-ready quotes and are never sent until prepared.</p></div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {workInProgressEstimates.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-3">
-              <div className="min-w-0"><p className="font-semibold">{draft.title}</p><p className="text-xs text-muted-foreground">{draft.workAddress ?? "Property not selected"} · {formatCurrency(draft.total ?? 0)}</p></div>
-              <div className="flex gap-2"><a className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" href={`/aerial-quote?estimateId=${draft.id}`}>Resume / rename</a><button type="button" onClick={() => setDeleteTarget(draft.id)} className="rounded-md border px-3 py-2 text-sm text-destructive">Discard</button></div>
+            {workInProgressEstimates.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-[#0b1b29] p-3">
+              <div className="min-w-0"><p className="font-semibold text-white">{draft.title}</p><p className="text-xs text-slate-400">{draft.workAddress ?? "Property not selected"} · {formatCurrency(draft.total ?? 0)}</p></div>
+              <div className="flex gap-2"><a data-testid={`link-resume-aerial-draft-${draft.id}`} className="rounded-md bg-amber-400 px-3 py-2 text-sm font-semibold text-slate-950" href={`/aerial-quote?estimateId=${draft.id}`}>Resume / rename</a><button type="button" data-testid={`button-discard-aerial-draft-${draft.id}`} onClick={() => setDeleteTarget(draft.id)} className="rounded-md border border-red-400/40 px-3 py-2 text-sm text-red-200">Discard</button></div>
             </article>)}
           </div>
         </section>}
-        <QuoteCenterBoard
+         <div id="quote-list" className="scroll-mt-4">
+         <QuoteCenterBoard
+          key={activeTab}
           items={quoteCenter?.items ?? []}
           summary={quoteCenter?.summary}
           estimates={tabEstimates}
@@ -1050,6 +1070,7 @@ export default function Estimates() {
           }}
           onDeleteDraft={estimate => setDeleteTarget(estimate.id)}
         />
+         </div>
         </>
       )}
 
@@ -1076,20 +1097,7 @@ export default function Estimates() {
         </div>
       )}
 
-      {/* Filter tabs */}
-      {tabEstimates.length > 0 && (
-        <div className="flex gap-2 flex-wrap">
-          {(["all", "draft", "sent", "won", "lost"] as const).map(s => (
-            <button
-              key={s}
-              onClick={() => setFilterStatus(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${filterStatus === s ? "bg-amber-500 text-white" : "bg-muted text-muted-foreground hover:bg-muted/70"}`}
-            >
-              {s === "all" ? `All (${totals.all})` : `${s} (${totals[s] ?? 0})`}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Legacy controls remain available through the Quote Center board above. */}
 
       {/* Cards grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">

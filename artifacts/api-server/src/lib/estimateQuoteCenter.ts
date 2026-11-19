@@ -10,6 +10,9 @@ type QuoteCenterItem = {
   title: string;
   clientName: string | null;
   total: number;
+  subtotal: number | null;
+  adjustment: number | null;
+  tax: number | null;
   jobId: number | null;
   revisionSnapshotId: number | null;
   revision: number;
@@ -41,6 +44,11 @@ const asMoney = (value: unknown): number => {
   const parsed = typeof value === "number" ? value : Number(value ?? 0);
   return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : 0;
 };
+
+function snapshotMoney(snapshot: Record<string, unknown>, field: string): number | null {
+  const value = snapshot[field];
+  return value != null && Number.isFinite(Number(value)) ? asMoney(value) : null;
+}
 
 function frozenTotal(revision: EstimateQuoteEvent | undefined, fallback: unknown): number {
   const snapshot = revision?.customerSnapshot;
@@ -145,6 +153,9 @@ export function buildEstimateQuoteCenter(
       title: estimate.title,
       clientName: estimate.clientName ?? null,
       total,
+      subtotal: snapshotMoney(customerSnapshot, "subtotal"),
+      adjustment: snapshotMoney(customerSnapshot, "adjustment"),
+      tax: snapshotMoney(customerSnapshot, "tax"),
       jobId: estimate.jobId ?? null,
       revisionSnapshotId: revision?.id ?? null,
       revision: revision?.revision ?? 0,

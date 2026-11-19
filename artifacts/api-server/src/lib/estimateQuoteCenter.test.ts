@@ -24,7 +24,7 @@ function quoteEvents(now: Date, extras: Array<Record<string, unknown>> = []) {
       requestedAt: sentAt,
       createdAt: sentAt,
       tokenExpiresAt: new Date(now.getTime() + 10 * 86400000),
-      customerSnapshot: { total: 1250.5 },
+      customerSnapshot: { subtotal: 1200, adjustment: 0, tax: 50.5, total: 1250.5 },
     },
     {
       id: 101,
@@ -79,6 +79,9 @@ describe("buildEstimateQuoteCenter", () => {
       decision: "approved",
       authorizationStatus: "not_authorized",
       total: 1250.5,
+      subtotal: 1200,
+      adjustment: 0,
+      tax: 50.5,
     });
     expect(result.summary.acceptedValue).toBe(1250.5);
     expect(result.summary.authorizedValue).toBe(0);
