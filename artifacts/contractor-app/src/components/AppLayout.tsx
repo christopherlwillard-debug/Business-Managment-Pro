@@ -217,14 +217,14 @@ export function AppLayout({ children }: AppLayoutProps) {
       const currentGroup = item.group;
       if (currentGroup && currentGroup !== lastGroup) {
         result.push(
-          <div key={`divider-${currentGroup}`} className={cn("mt-3 mb-1 px-3", isStudioMode && "lg:hidden")}>
+          <div key={`divider-${currentGroup}-${result.length}`} className={cn("mt-3 mb-1 px-3", isStudioMode && "lg:hidden")}>
             <p className="text-[10px] font-bold tracking-widest uppercase text-primary-foreground/30 select-none">
               {GROUP_LABELS[currentGroup]}
             </p>
           </div>
         );
       } else if (!currentGroup && lastGroup) {
-        result.push(<div key="divider-bottom" className={cn("my-2 border-t border-primary-foreground/10", isStudioMode && "lg:hidden")} />);
+        result.push(<div key={`divider-bottom-${result.length}`} className={cn("my-2 border-t border-primary-foreground/10", isStudioMode && "lg:hidden")} />);
       }
       lastGroup = currentGroup;
 
