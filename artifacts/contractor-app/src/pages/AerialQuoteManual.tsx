@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "./aerial-quote.css";
 import { useListProspects, useCreateProspect } from "@workspace/api-client-react";
 import { useBusiness } from "@/contexts/BusinessContext";
 import { useToast } from "@/hooks/use-toast";
@@ -84,6 +85,7 @@ export default function AerialQuoteManual() {
   const [revisionsForPropertyId, setRevisionsForPropertyId] = useState<number | null>(null);
   const [revisionSelectionInitializedFor, setRevisionSelectionInitializedFor] = useState<number | null>(null);
   const [accessGrants, setAccessGrants] = useState<any[]>([]);
+  const [baseLoading, setBaseLoading] = useState(true);
   const [shareBusinessId, setShareBusinessId] = useState("");
   const [sharePermission, setSharePermission] = useState<"view" | "measure" | "estimate" | "manage">("estimate");
   const [propertyId, setPropertyId] = useState<number | null>(launchParams.propertyId);
@@ -114,6 +116,7 @@ export default function AerialQuoteManual() {
   });
   const [isEditingProperty, setIsEditingProperty] = useState(false);
   const [showPropertyForm, setShowPropertyForm] = useState(() => shouldShowNewPropertyForm(launchParams));
+  const [propertyDetailsOpen, setPropertyDetailsOpen] = useState(false);
   const [measurementSource, setMeasurementSource] = useState<"manual" | "on_site">("manual");
   const [entries, setEntries] = useState<Entry[]>([emptyEntry()]);
   const [measurementNotes, setMeasurementNotes] = useState("");
@@ -252,6 +255,7 @@ export default function AerialQuoteManual() {
       const requestedProperty = propertyRows.find(item => item.id === propertyId);
       if (requestedProperty) {
         setShowPropertyForm(false);
+        setPropertyDetailsOpen(true);
         if (requestedProperty.prospectId !== prospectId) {
           setProspectId(requestedProperty.prospectId ?? null);
         }
@@ -277,7 +281,9 @@ export default function AerialQuoteManual() {
   }
 
   useEffect(() => {
-    void refreshBase().catch(err => setError(err instanceof Error ? err.message : "Could not load aerial quote data."));
+    void refreshBase()
+      .catch(err => setError(err instanceof Error ? err.message : "Could not load aerial quote data."))
+      .finally(() => setBaseLoading(false));
   }, [businessId, prospectId]);
 
   useEffect(() => {
@@ -339,7 +345,8 @@ export default function AerialQuoteManual() {
       setServiceSelections(draft.services ?? []);
       const state = draft.draftState ?? {};
       if (state.propertyForm) setPropertyForm(state.propertyForm);
-      if (state.showPropertyForm != null) setShowPropertyForm(state.showPropertyForm);
+       if (state.showPropertyForm != null) setShowPropertyForm(state.showPropertyForm);
+       setPropertyDetailsOpen(false);
       if (state.isEditingProperty != null) setIsEditingProperty(state.isEditingProperty);
       if (state.prospectContact) setProspectContact(state.prospectContact);
       if (state.newProspect != null) setNewProspect(state.newProspect);
@@ -506,6 +513,7 @@ export default function AerialQuoteManual() {
         await refreshBase();
         setIsEditingProperty(false);
         setShowPropertyForm(false);
+        setPropertyDetailsOpen(false);
         setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
         toast({ title: "Property updated" });
       } else {
@@ -513,6 +521,7 @@ export default function AerialQuoteManual() {
         await refreshBase();
         setPropertyId(created.id);
         setShowPropertyForm(false);
+        setPropertyDetailsOpen(false);
         setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
         toast({ title: "Property saved" });
       }
@@ -532,12 +541,14 @@ export default function AerialQuoteManual() {
     });
     setIsEditingProperty(true);
     setShowPropertyForm(true);
+    setPropertyDetailsOpen(true);
     setError("");
   }
 
   function cancelEditProperty() {
     setIsEditingProperty(false);
     setShowPropertyForm(false);
+    setPropertyDetailsOpen(false);
     setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
   }
 
@@ -706,250 +717,314 @@ export default function AerialQuoteManual() {
     return true;
   }
 
-  if (!businessId) return <div className="mx-auto min-h-0 w-full max-w-5xl flex-1 overflow-y-auto p-6"><h1 className="text-2xl font-semibold">Aerial Quote</h1><p className="mt-3 text-muted-foreground">Choose a business to manage properties and service profiles.</p></div>;
+  if (!businessId) return <div className="min-h-[100dvh] p-5 text-slate-100"><h1 className="text-2xl font-bold">Aerial Quote</h1><p>Choose a business to manage properties and service profiles.</p></div>;
+
+  const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+  const customerName = selectedProperty?.clientId
+    ? clients.find(client => client.id === selectedProperty.clientId)?.name
+    : selectedProperty?.prospectId
+      ? prospectRows.find(prospect => prospect.id === selectedProperty.prospectId)?.contactName
+        || prospectRows.find(prospect => prospect.id === selectedProperty.prospectId)?.companyName
+      : mapAssociationLabel?.replace(/^(Client|Prospect): /, "");
+  const customerType = selectedProperty?.clientId || (showPropertyForm && propertyForm.clientId) ? "Client" : "Prospect";
+  const groupedQuantities = entries.reduce<Record<string, number>>((totals, entry) => {
+    totals[entry.unit] = (totals[entry.unit] ?? 0) + (Number.isFinite(entry.quantity) ? entry.quantity : 0);
+    return totals;
+  }, {});
+  const selectedRevision = revisions.find(revision => revision.id === revisionId);
+  const formattedAddress = selectedProperty
+    ? [selectedProperty.street, selectedProperty.city, selectedProperty.state, selectedProperty.zip].filter(Boolean).join(", ")
+    : [propertyForm.street, propertyForm.city, propertyForm.state, propertyForm.zip].filter(Boolean).join(", ");
 
   return (
-    <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto space-y-6 p-4 pb-24 sm:p-6 lg:pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-3xl font-bold tracking-tight">Aerial Quote</h1><p className="mt-1 max-w-2xl text-sm text-muted-foreground">Choose a property, measure it, save a revision, then price the work.</p></div>
-        <span className="rounded-full border px-3 py-1 text-sm">{business.name}</span>
-      </header>
+    <main className="aq-workspace min-h-[100dvh] w-full flex-1 overflow-y-auto px-3 pb-28 pt-3 sm:px-5 sm:pt-5 lg:px-7">
+      <div className="mx-auto max-w-[1600px] space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#29495d] pb-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 text-lg font-black text-cyan-300">A</div>
+            <div className="min-w-0">
+              <p className="aq-kicker mb-1">Measure · price · quote</p>
+              <h1 className="mb-0 truncate text-2xl font-bold sm:text-[1.75rem]">Aerial Quote</h1>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden max-w-56 truncate rounded-md border border-[#29495d] bg-[#102536] px-3 py-2 text-xs text-slate-300 sm:inline-block">{business.name}</span>
+            {workDraftId != null && <span role="status" className={`rounded-md px-2.5 py-2 text-xs font-semibold ${workSaveStatus === "error" ? "bg-rose-950 text-rose-200" : workSaveStatus === "saving" ? "bg-amber-950 text-amber-200" : "bg-emerald-950 text-emerald-200"}`}>
+              {workSaveStatus === "saving" ? "Saving draft" : workSaveStatus === "error" ? "Autosave issue" : "Draft saved"}
+            </span>}
+            {workSaveStatus === "error" && <button type="button" aria-label="Retry saving draft" onClick={() => setAutosaveRetry(value => value + 1)}>Retry</button>}
+          </div>
+        </header>
 
-      {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
-      {workInProgress.length > 0 && <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5" aria-label="Work in Progress drafts">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="text-lg font-semibold">Work in Progress</h2><p className="text-sm text-muted-foreground">Private drafts save as you work. Resume to continue or rename.</p></div>
-          <span className="text-sm text-muted-foreground">{workSaveStatus === "saving" ? "Saving…" : workSaveStatus === "error" ? "Save failed" : "All changes saved"}</span>
-        </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {workInProgress.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-            <div className="min-w-0"><span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Work in Progress</span><p className="mt-2 truncate font-medium">{draft.title}</p><p className="text-xs text-muted-foreground">{draft.lineItems?.length ? `${draft.lineItems.length} line items · ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(draft.total)}` : "Quote details saved"}</p></div>
-            <div className="flex gap-2"><a className="min-h-10 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" href={`/aerial-quote?estimateId=${draft.id}`}>Resume / rename</a><button type="button" className="min-h-10 rounded-md border px-3 text-sm text-destructive" onClick={() => void discardWorkInProgress(draft.id)}>Discard</button></div>
-          </article>)}
-        </div>
-      </section>}
-      {workDraftId != null && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <span>{workSaveStatus === "saving" ? "Saving Work in Progress…" : workSaveStatus === "error" ? "Autosave failed. Keep this page open." : `Work in Progress · All changes saved${calculation?.subtotal != null ? ` · ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(calculation.subtotal)}` : ""}`}</span>
-        {workSaveStatus === "error" && <button type="button" className="rounded-md border px-3 py-1.5" onClick={() => setAutosaveRetry(value => value + 1)}>Retry save</button>}
-      </div>}
-      {workDraftId != null && <label className="block max-w-xl text-sm font-medium">Work in Progress name
-        <input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={estimateTitle} onChange={e => setEstimateTitle(e.target.value)} />
-      </label>}
+        {baseLoading && <div aria-label="Loading quote workspace" className="aq-panel grid animate-pulse gap-3 p-4 sm:grid-cols-[1fr_auto]">
+          <div><div className="mb-3 h-3 w-20 rounded bg-slate-700" /><div className="h-6 w-56 max-w-full rounded bg-slate-700" /><div className="mt-2 h-4 w-72 max-w-full rounded bg-slate-800" /></div>
+          <div className="h-10 w-36 rounded bg-slate-700" />
+        </div>}
+        {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-400/40 bg-rose-950/60 p-3 text-sm text-rose-100"><span>{error}</span><button type="button" onClick={() => {
+          setBaseLoading(true);
+          void refreshBase().catch(err => setError(err instanceof Error ? err.message : "Could not load aerial quote data.")).finally(() => setBaseLoading(false));
+        }}>Retry data load</button></div>}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.9fr)]">
-      <section className="grid gap-5 lg:col-start-2 lg:row-start-1">
-        <div className="rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-          <h2 className="text-lg font-semibold">Property</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Select a prospect or saved address, or enter a new property.</p>
-          <label className="mt-4 block text-sm font-medium">Prospect</label>
-          <div className="mt-1 flex flex-wrap gap-2">
-            <select className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3" value={prospectId ?? ""} onChange={e => {
-              const nextId = e.target.value ? Number(e.target.value) : null;
-              if (nextId !== prospectId && !startSeparateWorkDraft()) return;
-              setProspectId(nextId);
-              setPropertyId(null);
-              setRevisionId(null);
-              setEntries([emptyEntry()]);
-              setMeasurementDirty(false);
-              setCalculation(null);
-              setNewProspect(false);
-              setShowPropertyForm(true);
-            }}>
-              <option value="">No prospect selected</option>
-              {prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}
-            </select>
-            <button type="button" className="min-h-11 rounded-md border px-3 text-sm font-medium" onClick={() => {
+        {workInProgress.length > 0 && <section className="aq-panel p-3 sm:p-4" aria-label="Work in Progress drafts">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><p className="aq-kicker mb-1">Saved work</p><h2 className="mb-0">Work in Progress</h2></div>
+            <span className="text-xs text-slate-400">Private drafts save as you work.</span>
+          </div>
+          <div className="mt-3 grid gap-2 lg:grid-cols-2">
+            {workInProgress.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#29495d] bg-[#0b1d2b] p-3">
+              <div className="min-w-0"><p className="mb-1 truncate font-semibold text-slate-100">{draft.title}</p><p className="mb-0 text-xs">{draft.lineItems?.length ? `${draft.lineItems.length} line items · ${money(draft.total)}` : "Quote details saved"}</p></div>
+              <div className="flex gap-2"><a className="inline-flex min-h-10 items-center rounded-md bg-cyan-800 px-3 text-sm font-semibold text-white hover:bg-cyan-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" href={`/aerial-quote?estimateId=${draft.id}`}>Resume / rename</a><button type="button" className="aq-danger" onClick={() => void discardWorkInProgress(draft.id)}>Discard</button></div>
+            </article>)}
+          </div>
+        </section>}
+
+        {workDraftId != null && <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(220px,.5fr)]">
+          <p role="status" className="mb-0 self-center text-xs">{workSaveStatus === "saving" ? "Saving Work in Progress…" : workSaveStatus === "error" ? "Autosave failed. Keep this page open." : "Work in Progress · All changes saved"}</p>
+          <label>Work in Progress name<input aria-label="Work in Progress name" value={estimateTitle} onChange={e => setEstimateTitle(e.target.value)} /></label>
+        </div>}
+
+        <section className="aq-panel grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-4" aria-label="Property workspace">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p className="aq-kicker mb-0">Property</p>
+              {customerName && <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-1 text-xs text-cyan-100">{customerType} · {customerName}</span>}
+            </div>
+            <h2 className="mb-1 mt-1 truncate text-xl">{mapPropertyLabel}</h2>
+            <p className="mb-0 truncate text-sm">{formattedAddress || "Choose or add a property to begin."}</p>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            <button type="button" onClick={() => {
               if (!startSeparateWorkDraft()) return;
-              setNewProspect(true);
-              setProspectId(null);
-              setPropertyId(null);
-              setRevisionId(null);
-              setEntries([emptyEntry()]);
-              setMeasurementDirty(false);
-              setCalculation(null);
-              setShowPropertyForm(true);
+              setNewProspect(true); setProspectId(null); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]);
+              setMeasurementDirty(false); setCalculation(null); setShowPropertyForm(true); setPropertyDetailsOpen(true);
               setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
             }}>New prospect</button>
+            <button type="button" className="aq-primary" onClick={() => {
+              if (!startSeparateWorkDraft()) return;
+              setNewProspect(false); setProspectId(null); setPropertyId(null); setRevisionId(null); setCalculation(null);
+              setShowPropertyForm(true); setIsEditingProperty(false); setPropertyDetailsOpen(true);
+              setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
+            }}>Add property</button>
+            {selectedProperty && <button type="button" onClick={beginEditProperty}>Edit property</button>}
           </div>
-          {newProspect && (
-            <div className="mt-3 grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2">
-              <p className="text-sm font-medium sm:col-span-2">New lead contact details</p>
-              <label className="text-sm">Contact name<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={prospectContact.name} onChange={e => setProspectContact({ ...prospectContact, name: e.target.value })} /></label>
-              <label className="text-sm">Phone<input type="tel" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={prospectContact.phone} onChange={e => setProspectContact({ ...prospectContact, phone: e.target.value })} /></label>
-              <label className="text-sm sm:col-span-2">Email<input type="email" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={prospectContact.email} onChange={e => setProspectContact({ ...prospectContact, email: e.target.value })} /></label>
-            </div>
-          )}
-          <label className="mt-4 block text-sm font-medium">Find a saved property or client address</label>
-          <input className="mt-1 h-10 w-full rounded-md border bg-background px-3" aria-label="Search saved properties" placeholder="Search name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} />
-          <select className="mt-1 h-11 w-full rounded-md border bg-background px-3" value={propertyId ?? ""} onChange={e => {
-            const nextId = e.target.value ? Number(e.target.value) : null;
-            if (nextId !== propertyId && !startSeparateWorkDraft()) return;
-            const existingDraft = nextId == null ? null : workInProgress.find(item => item.propertyId === nextId);
-            if (existingDraft && !workDraftIdRef.current) {
-              workDraftIdRef.current = existingDraft.id;
-              setDraftHydrated(false);
-              setWorkDraftId(existingDraft.id);
-            }
-            const nextProperty = properties.find(item => item.id === nextId);
-            setPropertyId(nextId);
-            setProspectId(nextProperty?.prospectId ?? null);
-            setRevisionId(null);
-            setMeasurementDirty(true);
-            setCalculation(null);
-            setShowPropertyForm(!nextId);
-            if (isEditingProperty) cancelEditProperty();
-          }}>
-            <option value="">Choose a property</option>{properties.filter(property => `${property.label} ${property.street} ${property.city} ${property.zip}`.toLowerCase().includes(propertySearch.toLowerCase())).map(property => <option key={property.id} value={property.id}>{property.label} — {[property.city, property.state].filter(Boolean).join(", ")}</option>)}
-          </select>
-          {selectedProperty && !isEditingProperty && !showPropertyForm && (
-            <div className="mt-3 rounded-lg border bg-muted/20 p-3 text-sm">
-              <p className="font-semibold">{selectedProperty.label}</p>
-              <p className="mt-1 text-muted-foreground">{[selectedProperty.street, selectedProperty.city, selectedProperty.state, selectedProperty.zip].filter(Boolean).join(", ") || "No address entered"}</p>
-              {selectedProperty.prospectId && <p className="mt-1 text-muted-foreground">Prospect: {prospectRows.find(item => item.id === selectedProperty.prospectId)?.contactName ?? "Linked prospect"}</p>}
-              {selectedProperty.clientId && <p className="mt-1 text-muted-foreground">Client: {clients.find(item => item.id === selectedProperty.clientId)?.name ?? "Linked client"}</p>}
-              <button type="button" className="mt-2 min-h-9 rounded-md border px-3 text-sm" onClick={() => { setShowPropertyForm(true); setPropertyForm({ label: selectedProperty.label ?? "", street: selectedProperty.street ?? "", city: selectedProperty.city ?? "", state: selectedProperty.state ?? "", zip: selectedProperty.zip ?? "", clientId: selectedProperty.clientId ? String(selectedProperty.clientId) : "", notes: selectedProperty.notes ?? "" }); setIsEditingProperty(true); }}>Edit selected property</button>
-              <button type="button" className="ml-2 mt-2 min-h-9 rounded-md border px-3 text-sm" onClick={() => { if (!startSeparateWorkDraft()) return; setPropertyId(null); setRevisionId(null); setCalculation(null); setShowPropertyForm(true); setIsEditingProperty(false); setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" }); }}>Add another property</button>
-            </div>
-          )}
-          {selectedProperty?.businessId === businessId && <div className="mt-3 rounded-lg border p-3">
-            <h3 className="text-sm font-semibold">Property access and sharing</h3>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <select aria-label="Division to share with" className="h-10 rounded-md border bg-background px-3" value={shareBusinessId} onChange={e=>setShareBusinessId(e.target.value)}><option value="">Choose division</option>{businesses.filter(item=>item.isActive && item.id!==businessId).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
-              <select aria-label="Access permission" className="h-10 rounded-md border bg-background px-3" value={sharePermission} onChange={e=>setSharePermission(e.target.value as typeof sharePermission)}><option value="view">View</option><option value="measure">Measure</option><option value="estimate">Estimate</option><option value="manage">Manage</option></select>
-              <button type="button" disabled={busy||!shareBusinessId} onClick={()=>void shareProperty()} className="min-h-10 rounded-md border px-3 disabled:opacity-50">Share property</button>
-            </div>
-            {accessGrants.filter(grant=>grant.businessId!==businessId).map(grant=><div key={grant.id} className="mt-2 flex items-center justify-between gap-2 text-sm"><span>{grant.businessSlug} · {grant.permission}</span><button type="button" onClick={()=>void revokePropertyShare(grant.businessId)} className="text-destructive underline">Revoke</button></div>)}
-            <p className="mt-2 text-xs text-muted-foreground">Sharing is limited to divisions under the same legal business.</p>
-          </div>}
-          {showPropertyForm && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium sm:col-span-2">Property name<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.label} onChange={e => setPropertyForm({...propertyForm,label:e.target.value})} /></label>
-            <label className="text-sm font-medium sm:col-span-2">Street address<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.street} onChange={e => setPropertyForm({...propertyForm,street:e.target.value})} /></label>
-            <label className="text-sm font-medium">City<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.city} onChange={e => setPropertyForm({...propertyForm,city:e.target.value})} /></label>
-            <label className="text-sm font-medium">State<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.state} onChange={e => setPropertyForm({...propertyForm,state:e.target.value})} /></label>
-            <label className="text-sm font-medium">ZIP<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.zip} onChange={e => setPropertyForm({...propertyForm,zip:e.target.value})} /></label>
-            <label className="text-sm font-medium">Customer (optional)<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={propertyForm.clientId} onChange={e => setPropertyForm({...propertyForm,clientId:e.target.value})}><option value="">No customer linked</option>{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
-            <label className="text-sm font-medium sm:col-span-2">Property notes<textarea className="mt-1 min-h-20 w-full rounded-md border bg-background p-3" value={propertyForm.notes} onChange={e => setPropertyForm({...propertyForm,notes:e.target.value})}/></label>
-          </div>}
-          {showPropertyForm && <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={busy || !propertyForm.label.trim() || (newProspect && !prospectContact.name.trim() && !prospectContact.phone.trim() && !prospectContact.email.trim())} onClick={() => void saveProperty()} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50">
-              {busy ? "Saving…" : isEditingProperty ? "Save property changes" : "Save property"}
-            </button>
-            {isEditingProperty && <button type="button" disabled={busy} onClick={cancelEditProperty} className="min-h-11 rounded-md border px-4 font-medium disabled:opacity-50">Cancel edit</button>}
-          </div>}
-        </div>
-
-      </section>
-
-      <AerialQuoteMap
-        className="order-first lg:order-none lg:col-start-1 lg:row-start-1 lg:row-span-4"
-        address={mapAddress}
-        propertyLabel={mapPropertyLabel}
-        associationLabel={mapAssociationLabel}
-        autoLocateKey={propertyId ? String(propertyId) : prospectId ? `prospect-${prospectId}` : ""}
-        savedGeometryJson={mapGeometryJson}
-        onApply={applyMapMeasurements}
-      />
-
-      <section className="grid gap-5 lg:col-start-2 lg:row-start-2">
-        <div className="rounded-xl border bg-card p-4 shadow-sm sm:p-5">
-          <h2 className="text-lg font-semibold">Measurements</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Check the map quantities below. Save changes as a new revision; earlier revisions stay unchanged.</p>
-          <label className="mt-4 block text-sm font-medium">Measurement source</label>
-          <select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={measurementSource} onChange={e => { setMeasurementSource(e.target.value as typeof measurementSource); setMeasurementDirty(true); setCalculation(null); }}><option value="manual">Manual entry</option><option value="on_site">On site</option></select>
-          {entries.map((entry,index)=><div key={index} className="mt-3 grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-            <input aria-label="Measurement name" className="h-10 rounded-md border bg-background px-3" placeholder="Name, e.g. Front lawn" value={entry.label} onChange={e=>updateEntry(index,{label:e.target.value})}/>
-            <input aria-label="Measurement category" className="h-10 rounded-md border bg-background px-3" placeholder="Category, e.g. mowable_area" value={entry.category} onChange={e=>updateEntry(index,{category:e.target.value})}/>
-            <select aria-label="Measurement type" className="h-10 rounded-md border bg-background px-3" value={entry.kind} onChange={e=>updateEntry(index,{kind:e.target.value as Entry["kind"],unit:e.target.value==="area"?"sq_ft":e.target.value==="length"?"ft":"item"})}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select>
-            <div className="flex gap-2"><input aria-label="Quantity" type="number" min="0" step="any" className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3" value={entry.quantity} onChange={e=>updateEntry(index,{quantity:Number(e.target.value)})}/><select aria-label="Unit" className="h-10 rounded-md border bg-background px-2" value={entry.unit} onChange={e=>updateEntry(index,{unit:e.target.value as Entry["unit"]})}>{(["sq_ft","acre","sq_yd","ft","yd","mile","item","hour"] as const).map(value=><option key={value}>{value}</option>)}</select></div>
-          </div>)}
-          <button type="button" onClick={()=>{setEntries(current=>[...current,emptyEntry()]);setMeasurementDirty(true);setCalculation(null);}} className="mt-3 min-h-11 rounded-md border px-4 font-medium">Add measurement</button>
-          <label className="mt-3 block text-sm font-medium">Measurement notes<textarea className="mt-1 min-h-20 w-full rounded-md border bg-background p-3" value={measurementNotes} onChange={e=>{setMeasurementNotes(e.target.value);setMeasurementDirty(true);setCalculation(null);}}/></label>
-          <label className="mt-3 block text-sm font-medium">Start from a saved revision<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={revisionId ?? ""} onChange={e=>{const id=e.target.value?Number(e.target.value):null;setRevisionSelectionInitializedFor(propertyId);setRevisionId(id);const revision=revisions.find(item=>item.id===id);if(revision){setEntries(revision.entries);setMeasurementSource(revision.source);setMeasurementNotes(revision.notes??"");setMeasurementDirty(false);}else{setEntries([emptyEntry()]);setMeasurementNotes("");setMeasurementDirty(true);}setCalculation(null);}}><option value="">Choose a revision</option>{revisions.map(revision=><option key={revision.id} value={revision.id}>Revision {revision.revision} · {revision.source} · {new Date(revision.createdAt).toLocaleDateString()}</option>)}</select></label>
-          {measurementDirty && <p role="status" className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Unsaved measurement changes. Save a new revision before calculating.</p>}
-          <button type="button" disabled={busy || !propertyId || revisionsForPropertyId !== propertyId || !measurementDirty} onClick={()=>void saveMeasurements()} className="mt-4 min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50">Save new measurement revision</button>
-        </div>
-      </section>
-
-      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-start-2 lg:row-start-3">
-        <h2 className="text-lg font-semibold">Services and pricing</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Choose a saved pricing profile or create a new version below.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="text-sm font-medium">Service<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={serviceKey} onChange={e=>{const key=e.target.value as typeof serviceKey;setServiceKey(key);setProfileName(services.find(s=>s[0]===key)?.[1]??"Service");}}>{services.map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
-          <label className="text-sm font-medium">Saved profile<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={profileId??""} onChange={e=>{setProfileId(e.target.value?Number(e.target.value):null);setCalculation(null);}}><option value="">Choose profile version</option>{activeServiceProfiles.map(profile=><option key={profile.id} value={profile.id}>{profile.displayName} · v{profile.version}</option>)}</select></label>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button type="button" disabled={!selectedProfile || serviceSelections.some(item => item.serviceKey === selectedProfile?.serviceKey)} onClick={() => {
-            if (selectedProfile) setServiceSelections(current => [...current, { serviceKey: selectedProfile.serviceKey, profileVersion: selectedProfile.version }]);
-          }} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50">Add service to quote</button>
-          <span className="text-sm text-muted-foreground">Each service keeps its selected profile version.</span>
-        </div>
-        {serviceSelections.length > 0 && <div className="mt-3 space-y-2" aria-label="Selected services">
-          {serviceSelections.map(selection => {
-            const profile = profiles.find(item => item.serviceKey === selection.serviceKey && item.version === selection.profileVersion);
-            return <div key={selection.serviceKey} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
-              <span><strong>{profile?.displayName ?? selection.serviceKey.replaceAll("_", " ")}</strong> · Profile v{selection.profileVersion}</span>
-              <button type="button" className="text-destructive underline" onClick={() => setServiceSelections(current => current.filter(item => item.serviceKey !== selection.serviceKey))}>Remove</button>
-            </div>;
-          })}
-        </div>}
-        <details className="mt-4 rounded-lg border p-3">
-          <summary className="cursor-pointer font-semibold">Advanced Pricing · Create a saved profile version</summary>
-          <h3 className="mt-2 font-medium">Create a pricing profile version</h3>
-          <p className="mt-1 text-sm text-muted-foreground">Enter approved rates. Saving creates a new version and keeps earlier versions available.</p>
-          <div className="mt-4">
-            <h4 className="text-sm font-semibold">Profile and component</h4>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="text-sm font-medium">Profile name<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={profileName} onChange={e=>setProfileName(e.target.value)}/></label>
-              <label className="text-sm font-medium">Component name<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={componentLabel} onChange={e=>setComponentLabel(e.target.value)} placeholder="e.g. Mowing"/></label>
-              <label className="text-sm font-medium">Component category<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={componentCategory} onChange={e=>setComponentCategory(e.target.value)} placeholder="e.g. Service"/></label>
+          <div className="grid gap-2 sm:col-span-2 sm:grid-cols-[minmax(160px,.7fr)_minmax(220px,1.1fr)_minmax(220px,1.2fr)_auto]">
+            <label>Prospect<select aria-label="Prospect" value={prospectId ?? ""} onChange={e => {
+              const nextId = e.target.value ? Number(e.target.value) : null;
+              if (nextId !== prospectId && !startSeparateWorkDraft()) return;
+              setProspectId(nextId); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]); setMeasurementDirty(false);
+              setCalculation(null); setNewProspect(false); setShowPropertyForm(true); setPropertyDetailsOpen(true);
+            }}><option value="">No prospect selected</option>{prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}</select></label>
+            <label>Search properties<input aria-label="Search saved properties" placeholder="Name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} /></label>
+            <label>Saved property<select aria-label="Saved property" value={propertyId ?? ""} onChange={e => {
+              const nextId = e.target.value ? Number(e.target.value) : null;
+              if (nextId !== propertyId && !startSeparateWorkDraft()) return;
+              const existingDraft = nextId == null ? null : workInProgress.find(item => item.propertyId === nextId);
+              if (existingDraft && !workDraftIdRef.current) {
+                workDraftIdRef.current = existingDraft.id; setDraftHydrated(false); setWorkDraftId(existingDraft.id);
+              }
+              const nextProperty = properties.find(item => item.id === nextId);
+              setPropertyId(nextId); setProspectId(nextProperty?.prospectId ?? null); setRevisionId(null);
+              setMeasurementDirty(true); setCalculation(null); setShowPropertyForm(!nextId); setPropertyDetailsOpen(Boolean(nextId));
+              if (isEditingProperty) cancelEditProperty();
+            }}><option value="">Choose a property</option>{properties.filter(property => `${property.label} ${property.street} ${property.city} ${property.zip}`.toLowerCase().includes(propertySearch.toLowerCase())).map(property => <option key={property.id} value={property.id}>{property.label} — {[property.city, property.state].filter(Boolean).join(", ")}</option>)}</select></label>
+            <div className="grid grid-cols-2 gap-2 sm:items-end">
+              <div className="aq-stat"><strong>{revisionsForPropertyId === propertyId ? revisions.length : "—"}</strong><span>Revisions</span></div>
+              <div className="aq-stat"><strong>{propertyEstimates.length}</strong><span>Quotes</span></div>
             </div>
           </div>
-          <div className="mt-4 border-t pt-4">
-            <h4 className="text-sm font-semibold">Rate and profit</h4>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="text-sm font-medium">Rate basis<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={componentBasis} onChange={e=>setComponentBasis(e.target.value as typeof componentBasis)}><option value="customer_rate">Customer rate</option><option value="direct_cost">Direct cost</option></select></label>
-              <label className="text-sm font-medium">Charge type<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={chargeType} onChange={e=>setChargeType(e.target.value as typeof chargeType)}><option value="per_unit">Per unit</option><option value="fixed">Fixed</option></select></label>
-              <label className="text-sm font-medium">Rate<input type="number" min="0" step="0.01" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={rate} onChange={e=>setRate(e.target.value)} placeholder="Enter approved rate"/></label>
-              <label className="text-sm font-medium">Profit mode<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={marginMode} onChange={e=>setMarginMode(e.target.value as typeof marginMode)}><option value="none">None</option><option value="markup">Markup</option><option value="target_margin">Target margin</option></select></label>
-              <label className="text-sm font-medium">Profit rate (%)<input type="number" min="0" max="99.99" step="0.01" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={marginPercent} onChange={e=>setMarginPercent(e.target.value)} placeholder="0"/></label>
-              <label className="text-sm font-medium">Minimum service charge<input type="number" min="0" step="0.01" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={minimumCharge} onChange={e=>setMinimumCharge(e.target.value)} placeholder="0"/></label>
+          <details className="sm:col-span-2" open={propertyDetailsOpen} onToggle={event => setPropertyDetailsOpen(event.currentTarget.open)}>
+            <summary className="rounded-md border border-[#29495d] px-3 py-2 text-sm font-semibold text-slate-200">Property details, customer link and sharing</summary>
+            <div className="mt-3 grid gap-3 border-t border-[#29495d] pt-3">
+              {newProspect && <div className="grid gap-3 rounded-lg border border-[#29495d] p-3 sm:grid-cols-3">
+                <p className="aq-kicker mb-0 sm:col-span-3">Prospect contact</p>
+                <label>Contact name<input value={prospectContact.name} onChange={e => setProspectContact({ ...prospectContact, name: e.target.value })} /></label>
+                <label>Phone<input type="tel" value={prospectContact.phone} onChange={e => setProspectContact({ ...prospectContact, phone: e.target.value })} /></label>
+                <label>Email<input type="email" value={prospectContact.email} onChange={e => setProspectContact({ ...prospectContact, email: e.target.value })} /></label>
+              </div>}
+              {selectedProperty && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0b1d2b] p-3">
+                <div><p className="mb-1 font-semibold text-slate-100">{selectedProperty.label}</p><p className="mb-0 text-xs">{selectedProperty.notes || "Property record and customer association"}</p></div>
+                <button type="button" onClick={beginEditProperty}>Edit selected property</button>
+              </div>}
+              {selectedProperty?.businessId === businessId && <div className="rounded-lg border border-[#29495d] p-3">
+                <h3>Property access and sharing</h3>
+                <div className="grid gap-2 sm:grid-cols-[minmax(150px,1fr)_minmax(140px,.7fr)_auto]">
+                  <label>Division to share with<select aria-label="Division to share with" value={shareBusinessId} onChange={e => setShareBusinessId(e.target.value)}><option value="">Choose division</option>{businesses.filter(item => item.isActive && item.id !== businessId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>Access permission<select aria-label="Access permission" value={sharePermission} onChange={e => setSharePermission(e.target.value as typeof sharePermission)}><option value="view">View</option><option value="measure">Measure</option><option value="estimate">Estimate</option><option value="manage">Manage</option></select></label>
+                  <button type="button" disabled={busy || !shareBusinessId} onClick={() => void shareProperty()}>Share property</button>
+                </div>
+                {accessGrants.filter(grant => grant.businessId !== businessId).map(grant => <div key={grant.id} className="mt-2 flex items-center justify-between gap-2 border-t border-[#29495d] pt-2 text-sm"><span>{grant.businessSlug} · {grant.permission}</span><button type="button" className="aq-danger" onClick={() => void revokePropertyShare(grant.businessId)}>Revoke access</button></div>)}
+                <p className="mb-0 mt-2 text-xs">Sharing is limited to divisions under the same legal business.</p>
+              </div>}
+              {showPropertyForm && <div className="grid gap-3 rounded-lg border border-[#29495d] p-3 sm:grid-cols-2">
+                <p className="aq-kicker mb-0 sm:col-span-2">{isEditingProperty ? "Edit property" : "Property details"}</p>
+                <label>Property name<input value={propertyForm.label} onChange={e => setPropertyForm({ ...propertyForm, label: e.target.value })} /></label>
+                <label>Street address<input value={propertyForm.street} onChange={e => setPropertyForm({ ...propertyForm, street: e.target.value })} /></label>
+                <label>City<input value={propertyForm.city} onChange={e => setPropertyForm({ ...propertyForm, city: e.target.value })} /></label>
+                <label>State<input value={propertyForm.state} onChange={e => setPropertyForm({ ...propertyForm, state: e.target.value })} /></label>
+                <label>ZIP<input value={propertyForm.zip} onChange={e => setPropertyForm({ ...propertyForm, zip: e.target.value })} /></label>
+                <label>Customer<select value={propertyForm.clientId} onChange={e => setPropertyForm({ ...propertyForm, clientId: e.target.value })}><option value="">No customer linked</option>{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
+                <label className="sm:col-span-2">Property notes<textarea value={propertyForm.notes} onChange={e => setPropertyForm({ ...propertyForm, notes: e.target.value })} /></label>
+                <div className="flex flex-wrap gap-2 sm:col-span-2">
+                  <button type="button" className="aq-primary" disabled={busy || !propertyForm.label.trim() || (newProspect && !prospectContact.name.trim() && !prospectContact.phone.trim() && !prospectContact.email.trim())} onClick={() => void saveProperty()}>{busy ? "Saving…" : isEditingProperty ? "Save property changes" : "Save property"}</button>
+                  {isEditingProperty && <button type="button" disabled={busy} onClick={cancelEditProperty}>Cancel edit</button>}
+                </div>
+              </div>}
             </div>
-          </div>
-          {chargeType === "per_unit" && <div className="mt-4 border-t pt-4">
-            <h4 className="text-sm font-semibold">Match the rate to a measurement</h4>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="text-sm font-medium">Measurement category<input className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={measurementCategory} onChange={e=>setMeasurementCategory(e.target.value)} placeholder="Must match entry category"/></label>
-              <label className="text-sm font-medium">Measurement type<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={measurementKind} onChange={e=>setMeasurementKind(e.target.value as typeof measurementKind)}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
-              <label className="text-sm font-medium">Unit<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={unit} onChange={e=>setUnit(e.target.value as Entry["unit"])}>{(["sq_ft","acre","sq_yd","ft","yd","mile","item","hour"] as const).map(value=><option key={value}>{value}</option>)}</select></label>
-            </div>
-          </div>}
-          <div className="mt-4 border-t pt-4">
-            <h4 className="text-sm font-semibold">Quantity rounding</h4>
-            <div className="mt-2 grid gap-3 sm:grid-cols-2">
-              <label className="text-sm font-medium">Quantity rounding<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={quantityRounding} onChange={e=>setQuantityRounding(e.target.value as typeof quantityRounding)}><option value="none">None</option><option value="up">Up</option><option value="nearest">Nearest</option><option value="down">Down</option></select></label>
-              <label className="text-sm font-medium">Rounding increment<input type="number" min="0.000001" step="any" className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={roundingIncrement} onChange={e=>setRoundingIncrement(e.target.value)}/></label>
-            </div>
-          </div>
-        {profileComponents.length > 0 && <div className="mt-4 rounded-lg border p-3"><p className="text-sm font-semibold">Profile components</p><ul className="mt-2 space-y-1 text-sm">{profileComponents.map((component,index)=><li key={index} className="flex flex-wrap justify-between gap-2"><span>{component.label} · {component.basis} · {component.chargeType}</span><span>{component.amount} {component.unit??"fixed"} <button type="button" className="ml-2 text-destructive underline" onClick={()=>setProfileComponents(profileComponents.filter((_,i)=>i!==index))}>Remove</button></span></li>)}</ul></div>}
-        <button type="button" disabled={!componentLabel.trim()||!componentCategory.trim()||!rate} onClick={()=>{setProfileComponents([...profileComponents,{label:componentLabel.trim(),category:componentCategory.trim(),basis:componentBasis,chargeType,amount:Number(rate),...(chargeType==="per_unit"?{measurementCategory:measurementCategory.trim(),kind:measurementKind,unit}:{})}]);setComponentLabel("");setComponentCategory("");setRate("");}} className="mt-3 min-h-11 rounded-md border px-4 font-medium disabled:opacity-50">Add another component</button>
-          <button type="button" disabled={busy||!businessId||(!profileComponents.length&&(!componentLabel.trim()||!componentCategory.trim()||!rate))} onClick={()=>void saveProfile()} className="mt-4 min-h-11 rounded-md border border-primary px-4 font-medium text-primary disabled:opacity-50">Save new profile version</button>
-        </details>
-      </section>
+          </details>
+        </section>
 
-      <section className="rounded-xl border bg-card p-4 shadow-sm sm:p-5 lg:col-start-2 lg:row-start-4">
-        <h2 className="text-lg font-semibold">Estimate</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Work is saved privately as it changes. Save a measurement revision before preparing a customer-ready estimate.</p>
-        {propertyEstimates.length > 0 && <div className="mt-3 rounded-lg border p-3">
-          <p className="text-sm font-semibold">Quotation history for this property</p>
-          <div className="mt-2 divide-y">{propertyEstimates.map(estimate => <div key={estimate.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <div><p className="font-medium">{estimate.title}</p><p className="text-xs text-muted-foreground">{estimate.status} · {new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(estimate.total)}</p></div>
-            <a className="font-medium text-primary underline" href={`/estimates?open=${estimate.id}`}>Open in Quote Center</a>
-          </div>)}</div>
-        </div>}
-        <div className="mt-4 flex flex-wrap gap-3"><button type="button" disabled={busy||workSaveStatus!=="saved"||!workDraftId} onClick={()=>void calculate()} className="min-h-11 rounded-md border px-4 font-medium disabled:opacity-50">Refresh server calculation</button><button type="button" disabled={busy||workSaveStatus!=="saved"||!workDraftId||!selectedProperty||!revisionId||!serviceSelections.length||measurementDirty||isEditingProperty} onClick={()=>void createEstimate()} className="min-h-11 rounded-md bg-primary px-4 font-medium text-primary-foreground disabled:opacity-50">{busy?"Working…":"Prepare customer-ready estimate"}</button></div>
-        {calculation&&!measurementDirty&&<div className="mt-5 overflow-hidden rounded-lg border"><div className="divide-y">{calculation.lineItems.map((line:any,index:number)=><div key={index} className="flex flex-wrap justify-between gap-2 p-3 text-sm"><span>{line.description} <span className="text-muted-foreground">({line.quantity} {line.unit})</span></span><strong>{new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(line.total)}</strong></div>)}</div><div className="flex justify-between bg-muted/40 p-3 font-semibold"><span>Pre-tax total</span><span>{new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(calculation.subtotal)}</span></div></div>}
-      </section>
+        <section className="aq-map-wrap" aria-label="Aerial property map">
+          <AerialQuoteMap
+            className="w-full"
+            address={mapAddress}
+            propertyLabel={mapPropertyLabel}
+            associationLabel={mapAssociationLabel}
+            autoLocateKey={propertyId ? String(propertyId) : prospectId ? `prospect-${prospectId}` : ""}
+            savedGeometryJson={mapGeometryJson}
+            onApply={applyMapMeasurements}
+          />
+        </section>
+
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(330px,.72fr)_290px]">
+          <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-measurements-heading">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="aq-kicker mb-1">Field record</p><h2 id="aq-measurements-heading" className="mb-1">Measurements</h2><p className="mb-0 text-xs">Edits require a new immutable revision before estimate preparation.</p></div>
+              <span className={`rounded-md px-2.5 py-1.5 text-xs font-bold ${measurementDirty ? "bg-amber-950 text-amber-200" : "bg-emerald-950 text-emerald-200"}`}>{measurementDirty ? "Unsaved changes" : selectedRevision ? `Saved · v${selectedRevision.revision}` : "Not saved"}</span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(150px,.7fr)_minmax(180px,1fr)]">
+              <label>Measurement source<select value={measurementSource} onChange={e => { setMeasurementSource(e.target.value as typeof measurementSource); setMeasurementDirty(true); setCalculation(null); }}><option value="manual">Manual entry</option><option value="on_site">On site</option></select></label>
+              <label>Saved revision<select value={revisionId ?? ""} onChange={e => {
+                const id = e.target.value ? Number(e.target.value) : null;
+                setRevisionSelectionInitializedFor(propertyId); setRevisionId(id);
+                const revision = revisions.find(item => item.id === id);
+                if (revision) { setEntries(revision.entries); setMeasurementSource(revision.source); setMeasurementNotes(revision.notes ?? ""); setMeasurementDirty(false); }
+                else { setEntries([emptyEntry()]); setMeasurementNotes(""); setMeasurementDirty(true); }
+                setCalculation(null);
+              }}><option value="">Choose a revision</option>{revisions.map(revision => <option key={revision.id} value={revision.id}>Revision {revision.revision} · {revision.source} · {new Date(revision.createdAt).toLocaleDateString()}</option>)}</select></label>
+            </div>
+            <div className="mt-4 aq-scroll-table">
+              <div className="aq-table-head"><span>Name</span><span>Category</span><span>Quantity</span><span>Type</span><span>Action</span></div>
+              <div className="space-y-2">
+                {entries.map((entry, index) => <div className="aq-measure-row" key={`${index}-${entry.label}`}>
+                  <div className="aq-row">
+                    <label>Measurement name<input aria-label={`Measurement ${index + 1} name`} value={entry.label} onChange={e => updateEntry(index, { label: e.target.value })} placeholder="Name" /></label>
+                    <label>Category<input aria-label={`Measurement ${index + 1} category`} value={entry.category} onChange={e => updateEntry(index, { category: e.target.value })} placeholder="Category" /></label>
+                    <label>Quantity<input aria-label={`Measurement ${index + 1} quantity`} type="number" min="0" step="any" value={entry.quantity} onChange={e => updateEntry(index, { quantity: Number(e.target.value) })} /></label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label>Type<select aria-label={`Measurement ${index + 1} type`} value={entry.kind} onChange={e => updateEntry(index, { kind: e.target.value as Entry["kind"], unit: e.target.value === "area" ? "sq_ft" : e.target.value === "length" ? "ft" : "item" })}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
+                      <label>Unit<select aria-label={`Measurement ${index + 1} unit`} value={entry.unit} onChange={e => updateEntry(index, { unit: e.target.value as Entry["unit"] })}>{(["sq_ft", "acre", "sq_yd", "ft", "yd", "mile", "item", "hour"] as const).map(value => <option key={value}>{value}</option>)}</select></label>
+                    </div>
+                    <button type="button" className="aq-danger" aria-label={`Remove ${entry.label || `measurement ${index + 1}`}`} onClick={() => {
+                      setEntries(current => current.length > 1 ? current.filter((_, row) => row !== index) : [emptyEntry()]);
+                      setMeasurementDirty(true); setCalculation(null);
+                    }}>Remove</button>
+                  </div>
+                </div>)}
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <button type="button" onClick={() => { setEntries(current => [...current, emptyEntry()]); setMeasurementDirty(true); setCalculation(null); }}>Add measurement</button>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">{Object.entries(groupedQuantities).map(([unitName, quantity]) => <span key={unitName}><span className="text-slate-400">Total {unitName.replaceAll("_", " ")}:</span> <strong className="text-cyan-200">{quantity.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></span>)}</div>
+            </div>
+            <label className="mt-3">Measurement notes<textarea value={measurementNotes} onChange={e => { setMeasurementNotes(e.target.value); setMeasurementDirty(true); setCalculation(null); }} /></label>
+            {measurementDirty && <p role="status" className="mb-0 mt-3 rounded-md border border-amber-500/30 bg-amber-950/45 px-3 py-2 text-xs text-amber-100">Save a new revision to use these edits in a calculation. Previous revisions remain unchanged.</p>}
+            <button type="button" className="aq-primary mt-3 w-full sm:w-auto" disabled={busy || !propertyId || revisionsForPropertyId !== propertyId || !measurementDirty} onClick={() => void saveMeasurements()}>Save new measurement revision</button>
+          </section>
+
+          <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-services-heading">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="aq-kicker mb-1">Rate book</p><h2 id="aq-services-heading" className="mb-1">Services &amp; pricing</h2><p className="mb-0 text-xs">Profile versions are saved to each selected service.</p></div>
+              <span className="aq-service-chip px-2 py-1 text-xs">{serviceSelections.length} selected</span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <label>Service<select value={serviceKey} onChange={e => { const key = e.target.value as typeof serviceKey; setServiceKey(key); setProfileName(services.find(service => service[0] === key)?.[1] ?? "Service"); }} >{services.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+              <label>Saved pricing profile<select value={profileId ?? ""} onChange={e => { setProfileId(e.target.value ? Number(e.target.value) : null); setCalculation(null); }}><option value="">Choose profile version</option>{activeServiceProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.displayName} · v{profile.version}</option>)}</select></label>
+            </div>
+            <button type="button" className="aq-primary mt-3" disabled={!selectedProfile || serviceSelections.some(item => item.serviceKey === selectedProfile?.serviceKey)} onClick={() => {
+              if (selectedProfile) { setServiceSelections(current => [...current, { serviceKey: selectedProfile.serviceKey, profileVersion: selectedProfile.version }]); setCalculation(null); }
+            }}>Add service to quote</button>
+            <div className="mt-3 space-y-2" aria-label="Selected services">
+              {serviceSelections.length === 0 && <p className="rounded-md border border-dashed border-[#36576b] p-3 text-sm">Choose a saved profile version, then add the service to this quote.</p>}
+              {serviceSelections.map(selection => {
+                const profile = profiles.find(item => item.serviceKey === selection.serviceKey && item.version === selection.profileVersion);
+                const savedComponents = (profile?.rules as { components?: DraftComponent[] } | undefined)?.components ?? [];
+                return <div key={selection.serviceKey} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#29495d] bg-[#0b1d2b] p-3 text-sm">
+                  <div className="min-w-0"><strong className="text-slate-100">{profile?.displayName ?? selection.serviceKey.replaceAll("_", " ")}</strong><p className="mb-0 mt-1 text-xs">Profile v{selection.profileVersion} · {profile?.serviceKey?.replaceAll("_", " ") ?? selection.serviceKey}</p>
+                    {savedComponents.map((component, index) => <p key={`${component.label}-${index}`} className="mb-0 mt-1 text-xs text-slate-300">{component.label} · {component.chargeType === "fixed" ? "Fixed" : `${money(component.amount)} / ${component.unit ?? "unit"}`} · {component.basis.replaceAll("_", " ")}</p>)}
+                  </div>
+                  <button type="button" className="aq-danger" onClick={() => { setServiceSelections(current => current.filter(item => item.serviceKey !== selection.serviceKey)); setCalculation(null); }}>Remove</button>
+                </div>;
+              })}
+            </div>
+
+            <div className="mt-4 border-t border-[#29495d] pt-4">
+              <p className="aq-kicker mb-1">Profile version builder</p>
+              <p className="mb-3 text-xs">Set approved rates and save as a new version. Existing versions stay available.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label>Profile name<input value={profileName} onChange={e => setProfileName(e.target.value)} /></label>
+                <label>Component name<input value={componentLabel} onChange={e => setComponentLabel(e.target.value)} /></label>
+                <label>Component category<input value={componentCategory} onChange={e => setComponentCategory(e.target.value)} /></label>
+                <label>Rate basis<select value={componentBasis} onChange={e => setComponentBasis(e.target.value as typeof componentBasis)}><option value="customer_rate">Customer rate</option><option value="direct_cost">Direct cost</option></select></label>
+                <label>Charge type<select value={chargeType} onChange={e => setChargeType(e.target.value as typeof chargeType)}><option value="per_unit">Per unit</option><option value="fixed">Fixed</option></select></label>
+                <label>Rate<input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></label>
+                {chargeType === "per_unit" && <>
+                  <label>Measurement category<input value={measurementCategory} onChange={e => setMeasurementCategory(e.target.value)} /></label>
+                  <label>Measurement type<select value={measurementKind} onChange={e => setMeasurementKind(e.target.value as typeof measurementKind)}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
+                  <label>Unit<select value={unit} onChange={e => setUnit(e.target.value as Entry["unit"])}>{(["sq_ft", "acre", "sq_yd", "ft", "yd", "mile", "item", "hour"] as const).map(value => <option key={value}>{value}</option>)}</select></label>
+                </>}
+                <label>Profit mode<select value={marginMode} onChange={e => setMarginMode(e.target.value as typeof marginMode)}><option value="none">None</option><option value="markup">Markup</option><option value="target_margin">Target margin</option></select></label>
+                <label>Profit rate (%)<input type="number" min="0" max="99.99" step="0.01" value={marginPercent} onChange={e => setMarginPercent(e.target.value)} /></label>
+                <label>Minimum service charge<input type="number" min="0" step="0.01" value={minimumCharge} onChange={e => setMinimumCharge(e.target.value)} /></label>
+                <label>Quantity rounding<select value={quantityRounding} onChange={e => setQuantityRounding(e.target.value as typeof quantityRounding)}><option value="none">None</option><option value="up">Up</option><option value="nearest">Nearest</option><option value="down">Down</option></select></label>
+                <label>Rounding increment<input type="number" min="0.000001" step="any" value={roundingIncrement} onChange={e => setRoundingIncrement(e.target.value)} /></label>
+              </div>
+              {profileComponents.length > 0 && <ul className="mt-3 space-y-2 rounded-lg border border-[#29495d] p-3 text-sm">
+                {profileComponents.map((component, index) => <li key={`${component.label}-${index}`} className="flex flex-wrap items-center justify-between gap-2"><span>{component.label} · {component.basis} · {component.chargeType}</span><span>{component.amount} {component.unit ?? "fixed"} <button type="button" className="aq-danger ml-2" onClick={() => setProfileComponents(profileComponents.filter((_, row) => row !== index))}>Remove</button></span></li>)}
+              </ul>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" disabled={!componentLabel.trim() || !componentCategory.trim() || !rate} onClick={() => {
+                  setProfileComponents([...profileComponents, { label: componentLabel.trim(), category: componentCategory.trim(), basis: componentBasis, chargeType, amount: Number(rate), ...(chargeType === "per_unit" ? { measurementCategory: measurementCategory.trim(), kind: measurementKind, unit } : {}) }]);
+                  setComponentLabel(""); setComponentCategory(""); setRate("");
+                }}>Add component</button>
+                <button type="button" className="aq-gold" disabled={busy || !businessId || (!profileComponents.length && (!componentLabel.trim() || !componentCategory.trim() || !rate))} onClick={() => void saveProfile()}>Save new profile version</button>
+              </div>
+            </div>
+          </section>
+
+          <aside className="aq-summary-sticky aq-panel p-3 sm:p-4" aria-label="Quote summary">
+            <p className="aq-kicker mb-1">Estimate desk</p><h2 className="mb-3">Quote summary</h2>
+            <dl className="space-y-3 text-sm">
+              <div className="border-b border-[#29495d] pb-2"><dt className="text-xs text-slate-400">Property</dt><dd className="mb-0 mt-1 font-semibold">{mapPropertyLabel}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-slate-400">Customer</dt><dd className="mb-0 text-right">{customerName || "Not linked"}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-slate-400">Services</dt><dd className="mb-0 font-semibold">{serviceSelections.length}</dd></div>
+              <div className="flex justify-between gap-2"><dt className="text-slate-400">Measurement revision</dt><dd className="mb-0 text-right">{selectedRevision ? `v${selectedRevision.revision}` : "Not saved"}</dd></div>
+            </dl>
+            <div className="my-4 border-t border-[#29495d] pt-3">
+              <p className="mb-1 text-xs uppercase tracking-[.12em] text-slate-400">Server-calculated pre-tax subtotal</p>
+              <p className={`aq-summary-total mb-0 text-3xl ${measurementDirty || !calculation ? "text-slate-500" : ""}`}>{!measurementDirty && calculation?.subtotal != null ? money(calculation.subtotal) : "—"}</p>
+              {(measurementDirty || !calculation) && <p className="mb-0 mt-1 text-xs">Save measurements and refresh the server calculation to show current pricing.</p>}
+            </div>
+            <button type="button" className="w-full" disabled={busy || workSaveStatus !== "saved" || !workDraftId} onClick={() => void calculate()}>Refresh server calculation</button>
+            <button type="button" className="aq-gold mt-2 w-full" disabled={busy || workSaveStatus !== "saved" || !workDraftId || !selectedProperty || !revisionId || !serviceSelections.length || measurementDirty || isEditingProperty} onClick={() => void createEstimate()}>{busy ? "Working…" : "Create estimate"}</button>
+            <p className="mb-0 mt-2 text-center text-[11px]">Amounts reflect the latest saved server response only.</p>
+            {calculation && !measurementDirty && <div className="mt-4 border-t border-[#29495d] pt-3">
+              <h3 className="mb-2">Calculated line items</h3>
+              <div className="space-y-2">
+                {calculation.lineItems.map((line: any, index: number) => <div key={`${line.description}-${index}`} className="flex justify-between gap-3 text-xs"><span className="min-w-0">{line.description}<span className="block text-slate-400">{line.quantity} {line.unit}</span></span><strong className="shrink-0">{money(line.total)}</strong></div>)}
+              </div>
+            </div>}
+            {propertyEstimates.length > 0 && <div className="mt-4 border-t border-[#29495d] pt-3">
+              <h3 className="mb-2">Quote history <span className="font-normal text-slate-400">({propertyEstimates.length})</span></h3>
+              <div className="max-h-56 space-y-2 overflow-y-auto">
+                {propertyEstimates.map(estimate => <article key={estimate.id} className="rounded-md border border-[#29495d] bg-[#0b1d2b] p-2 text-xs">
+                  <p className="mb-1 truncate font-semibold text-slate-100">{estimate.title}</p>
+                  <div className="flex items-center justify-between gap-2"><span>{estimate.status} · {money(estimate.total)}</span><a className="text-cyan-200 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" href={`/estimates?open=${estimate.id}`}>Open</a></div>
+                </article>)}
+              </div>
+            </div>}
+          </aside>
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

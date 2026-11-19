@@ -279,13 +279,13 @@ export default function AerialQuoteMap({ address, propertyLabel, associationLabe
 
   return (
     <section className={`overflow-hidden rounded-xl border bg-card shadow-sm ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3 sm:gap-3 sm:p-5">
         <div>
           <h2 className="text-lg font-semibold">Map measurements</h2>
-          <p data-testid="text-map-property" className="mt-1 text-sm font-medium break-words">{propertyLabel}</p>
-          <p data-testid="text-map-address" className="text-sm text-muted-foreground break-words">{propertyAddress || "Enter or select a property address to locate it."}</p>
-          {associationLabel && <p data-testid="text-map-association" className="mt-1 text-xs text-muted-foreground">{associationLabel}</p>}
-          <p className="mt-2 text-sm text-muted-foreground">Draw areas or paths, then add the results to this property’s measurement revision.</p>
+          <p data-testid="text-map-property" className="mt-1 truncate text-sm font-medium">{propertyLabel}</p>
+          <p data-testid="text-map-address" className="truncate text-xs text-muted-foreground sm:text-sm">{propertyAddress || "Enter or select a property address to locate it."}</p>
+          {associationLabel && <p data-testid="text-map-association" className="mt-1 hidden text-xs text-muted-foreground sm:block">{associationLabel}</p>}
+          <p className="mt-2 hidden text-sm text-muted-foreground sm:block">Draw areas or paths, then add the results to this property’s measurement revision.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <label className="flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium">
