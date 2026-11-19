@@ -25,7 +25,7 @@ const quoteEstimate = {
   jobType: "Kitchen update",
   workAddress: "100 Example Test Way",
   lineItems: [{ category: "Labor", description: "Install cabinets", quantity: 1, unit: "lot", unitCost: 1250.5 }],
-  subtotal: 1250.5,
+  subtotal: 1200,
   total: 1250.5,
   createdAt: "2026-11-10T12:00:00.000Z",
   depositPaidAt: null,
@@ -37,6 +37,9 @@ const quoteItem = {
   title: quoteEstimate.title,
   clientName: quoteEstimate.clientName,
   total: 1250.5,
+  subtotal: 1200,
+  adjustment: 0,
+  tax: 50.5,
   jobId: null,
   revisionSnapshotId: 991003,
   revision: 1,
@@ -109,6 +112,54 @@ try {
     });
     await page.goto(new URL("/estimates", origin).toString(), { waitUntil: "networkidle2" });
     await page.waitForFunction(() => document.body.innerText.includes("Quote Center"), { timeout: 30000 });
+    const selectedDetails = await page.$eval('[aria-label="Selected quote details"]', panel => panel.innerText);
+    if (!selectedDetails.includes("Subtotal") || !selectedDetails.includes("1,200.00")
+      || !selectedDetails.includes("Tax") || !selectedDetails.includes("50.50")
+      || !selectedDetails.includes("1,250.50")) {
+      throw new Error(`Selected quote is missing frozen server totals: ${selectedDetails}`);
+    }
+    const rowSelector = `[data-testid="row-quote-${quoteEstimate.id}"]`;
+    async function assertQuoteRow(expected: boolean, label: string) {
+      const found = await page.$(rowSelector) !== null;
+      if (found !== expected) throw new Error(`${label} filter expected quote row ${expected ? "to remain" : "to be hidden"}.`);
+    }
+    await page.select('[data-testid="select-quotes-customer"]', String(quoteEstimate.clientId));
+    await assertQuoteRow(true, "Customer");
+    await page.select('[data-testid="select-quotes-service"]', "Install cabinets");
+    await assertQuoteRow(true, "Service");
+    await page.select('[data-testid="select-quotes-business"]', "general_contracting");
+    await assertQuoteRow(true, "Business");
+    await page.$eval('[data-testid="input-quotes-date-from"]', input => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "2026-11-11");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await assertQuoteRow(false, "Date");
+    await page.$eval('[data-testid="input-quotes-date-from"]', input => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.$eval('[data-testid="input-quotes-search"]', input => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "not-a-customer");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await assertQuoteRow(false, "Search");
+    await page.$eval('[data-testid="input-quotes-search"]', input => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.click('[data-testid="tab-quotes-accepted"]');
+    await assertQuoteRow(true, "Accepted");
+    await page.click('[data-testid="tab-quotes-authorized"]');
+    await assertQuoteRow(false, "Authorized");
+    await page.click('[data-testid="tab-quotes-all"]');
+    await assertQuoteRow(true, "All quotes");
+    await page.select('[data-testid="select-quotes-customer"]', "all");
+    await page.select('[data-testid="select-quotes-service"]', "all");
+    await page.select('[data-testid="select-quotes-business"]', "all");
     if (includeModal) {
       await page.waitForSelector("button", { timeout: 30000 });
       await page.evaluate(() => {
