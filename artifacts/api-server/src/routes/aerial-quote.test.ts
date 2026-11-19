@@ -189,7 +189,7 @@ vi.mock("../lib/objectStorage.js", () => ({
     async getObjectEntityFile() {
       return {
         getMetadata: async () => [h.objectMetadata],
-        createReadStream: () => Readable.from(Buffer.from("development fixture")),
+        createReadStream: () => Readable.from([Buffer.alloc(512, 0x61)]),
       };
     }
   },
@@ -779,6 +779,31 @@ describe("Aerial Quote property reference documents", () => {
       .query({ businessId: 22 });
     expect(response.status).toBe(404);
     expectSelects(propertiesTable, propertyBusinessAccessTable);
+  });
+
+  it("opens only an available document through a permission-checked private content route", async () => {
+    h.property.referenceDocuments = [{
+      id: "doc-private",
+      displayName: "Plan",
+      originalFileName: "plan.pdf",
+      contentType: "application/pdf",
+      size: 512,
+      category: "site_plan",
+      objectPath: "/objects/property-reference-documents/private",
+      status: "available",
+      uploadedBy: "test-user",
+      createdAt: "2026-11-19T12:00:00.000Z",
+      updatedAt: "2026-11-19T12:00:00.000Z",
+      archivedAt: null,
+    }];
+    const response = await request(app)
+      .get("/aerial-quote/properties/101/reference-documents/doc-private/content")
+      .query({ businessId: 11 });
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/pdf");
+    expect(response.headers["content-disposition"]).toMatch(/^inline;/);
+    expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expectSelects(propertiesTable);
   });
 
   it("rejects unsupported file types and mismatched upload content", async () => {

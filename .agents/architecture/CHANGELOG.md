@@ -12,6 +12,18 @@ For the current state of each system, see `SYSTEM_REGISTRY.md`.
 
 ---
 
+## 2026-11-19
+
+### Keep property reference documents with their property
+
+- Added `properties.reference_documents` as a private-storage manifest; file bytes remain in the existing private Object Storage service, with no new document table.
+- Added property-scoped upload, confirmation, listing, rename, archive, and content endpoints. Each read checks the active business and property access; normal property and prospect responses do not expose internal object paths.
+- Added the shared reference-document panel to Client and Prospect profile property views. Prospect conversion keeps the existing property record and its document manifest.
+- Documents remain reference materials and are not treated as verified measurements or geospatially accurate map geometry.
+- Applied the additive migration to development only. Verified API typecheck, focused property-document route tests, contractor-app typecheck and build, and the development schema check. No production database or deployment was touched.
+
+---
+
 ## 2026-11-14
 
 ### Combine job overview and management in one workspace

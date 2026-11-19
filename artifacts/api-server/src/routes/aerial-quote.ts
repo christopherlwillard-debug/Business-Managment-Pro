@@ -75,6 +75,13 @@ const propertyDocumentContentTypes = new Set([
   "image/heic",
   "image/heif",
 ]);
+const inlinePropertyDocumentTypes = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
 const MAX_PROPERTY_DOCUMENT_BYTES = 25 * 1024 * 1024;
 const serviceKeys = new Set([
   "lawn_mowing",
@@ -674,7 +681,8 @@ router.get("/properties/:propertyId/reference-documents/:documentId/content", as
       : `${document.displayName}${extension}`).replace(/[\r\n"]/g, "_");
     res.setHeader("Content-Type", document.contentType);
     res.setHeader("Content-Length", String(document.size));
-    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
+    const disposition = inlinePropertyDocumentTypes.has(document.contentType) ? "inline" : "attachment";
+    res.setHeader("Content-Disposition", `${disposition}; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const stream = file.createReadStream();

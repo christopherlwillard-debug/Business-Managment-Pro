@@ -642,6 +642,31 @@ or CRM ledger.
 **Status:** Accepted
 **Date:** 2026-11-11
 
+## ADR-039: Property reference documents use a JSONB manifest
+
+**Decision:** Store property-reference document metadata in the existing
+`properties.reference_documents` JSONB column and file bytes in existing
+private Object Storage. Do not add a property-document table or treat these
+files as verified measurement geometry. Return no object path to clients;
+recheck active business and property permissions for each list/content read.
+Require `manage` access for upload, rename, and archive. Preserve archived
+metadata and files, and keep the manifest on the same property during
+prospect-to-client conversion.
+
+**Reason:** Documents belong to one durable property and need property-scoped
+listing and lifecycle actions, not independent cross-property querying. The
+existing property row and private storage are sufficient; a separate table
+would add schema and lifecycle complexity without a demonstrated need.
+
+**Rejected Alternatives:**
+
+- A new property-document table with a separate metadata lifecycle
+- Storing file bytes in PostgreSQL
+- Relying on an object path or unguessable URL without property permission checks
+
+**Status:** Accepted
+**Date:** 2026-11-19
+
 ## ADR-036: Aerial Quote Work in Progress uses existing estimates
 
 **Decision:** Persist resumable Aerial Quote work in the existing `estimates`

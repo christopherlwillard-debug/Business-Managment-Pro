@@ -230,11 +230,13 @@ Reuse `properties` and append-only `property_measurement_revisions`. The existin
 
 **No new table is justified for geometry or measurement layers at this stage.** Consider normalization only if observed volume, query needs, or revision size makes the existing revision snapshot unsuitable; demonstrate that with measured evidence and a separate architecture review.
 
-### 5.2 Document association candidate
+### 5.2 Property reference documents — implementation decision
 
-The current object storage has no property document relationship. If a separate child table is approved, it should hold only property-document metadata and a private object path, with a foreign key to `properties`, a document type/name, MIME type, size, uploaded-by/time, and lifecycle status. Store file bytes in existing private storage; do not put blob data in PostgreSQL. The download endpoint must resolve the metadata row, verify property visibility/management rights and business scope, then stream the private object. Do not rely only on an unguessable URL or path prefix.
+Use an additive `properties.reference_documents` JSONB manifest for document metadata and the existing private Object Storage service for file bytes. No document table or general-purpose document system is needed: each file belongs to one property, the current workflow needs property-scoped listing and lifecycle actions, and there is no independent cross-property document query requirement. The manifest is additive and keeps the property as the durable record through prospect conversion.
 
-The child table is not a general document system and must not duplicate invoice, job, compliance, or website media. It exists only to associate enduring reference files with a property. Before implementation, compare the child table with a versioned property JSONB manifest and approve the chosen alternative under Constitution Rules 0, 2, 10, 15, 26, and 27.
+The manifest stores opaque object paths only on the server. Public API responses omit those paths and return a property-scoped content URL. Every list and content read rechecks the active business and existing property `view` permission; upload, rename, and archive require the existing `manage` permission. Upload bytes go directly to the private signed URL, then the API verifies stored size and MIME metadata before marking the record available. Archived metadata and bytes are retained. Documents are reference materials only: a site plan, sketch, or photo is not treated as geospatially accurate or as a verified measurement source.
+
+The rejected alternative was a new property-document table. It would add schema and lifecycle surface without a demonstrated query or relationship need. Blob bytes remain outside PostgreSQL. The approved implementation uses migration `0094_property_reference_documents.sql` in development only and does not alter existing quote, measurement, or customer-authorization records.
 
 ### 5.3 API extension boundaries
 
@@ -242,7 +244,7 @@ The child table is not a general document system and must not duplicate invoice,
 - Reuse the existing property list/detail/update and access-grant endpoints. Profile routes should call the same property access helpers rather than reimplement ownership.
 - Reuse the existing WIP save/list/resume/complete endpoints in `aerial-quote.ts`; preserve single-row updates and optimistic conflict behavior.
 - Reuse the versioned service profile table and the server calculation engine; do not trust browser-supplied quantities, totals, line items, or profile rules.
-- Create property document metadata/upload/download routes only after the storage association decision is approved. Enforce property permissions for both the metadata and object fetch.
+- Property reference-document routes use the `properties.reference_documents` manifest and private object storage; enforce property permissions for both metadata and every content fetch.
 - Keep the property-document API and map geometry separate from quote delivery/customer endpoints. Unfinished WIP and property documents are internal-only unless a future explicit customer-sharing feature is approved.
 
 ## 6. Security, business scope, and integrity
@@ -258,11 +260,9 @@ The child table is not a general document system and must not duplicate invoice,
 ## 7. Unresolved decisions / approval gates
 
 1. Confirm terms, attribution, commercial measurement/storage rights, coverage, and service limits for each imagery/geocoding/boundary source already present in the current code. No provider change is proposed.
-2. Decide whether property references need independent document rows or can safely use a property JSONB manifest; approve any new table before schema work.
-3. Approve the structured geometry entry contract, legacy-entry normalization, and how the saved revision source describes user-drawn measurements.
-4. Confirm which operations a same-legal-business `measure`, `estimate`, or `manage` grant can perform for reference documents.
-5. Confirm measurement tolerances, supported polygon constraints (holes/multipolygons), acreage/perimeter display precision, and custom category behavior.
-6. Reconcile the current map implementation with ADR-035’s map/licensing precondition before any further map-enabled development. This document does not amend ADR-035 or the System Registry.
+2. Approve the structured geometry entry contract, legacy-entry normalization, and how the saved revision source describes user-drawn measurements.
+3. Confirm measurement tolerances, supported polygon constraints (holes/multipolygons), acreage/perimeter display precision, and custom category behavior.
+4. Reconcile the current map implementation with ADR-035’s map/licensing precondition before any further map-enabled development. This document does not amend ADR-035 or the System Registry.
 
 ## 8. Evidence index
 
@@ -276,4 +276,5 @@ The child table is not a general document system and must not duplicate invoice,
 - Prospect profile and conversion: `artifacts/api-server/src/routes/prospects.ts:335-365,939-1018`; `artifacts/contractor-app/src/components/ProspectDrawer.tsx:1060-1097`
 - Client property and quote tabs: `artifacts/contractor-app/src/components/ClientProfileDrawer.tsx:29-30,580-587`; `ClientPropertiesQuotes.tsx:57-70,177-249,398-464`
 - Upload and private object policy: `artifacts/api-server/src/routes/uploads.ts:8-32`; `storage.ts:43-63,75-98,100-153,162-183`
+- Property reference documents: `properties.reference_documents` in `lib/db/src/schema/properties.ts`; migration `lib/db/migrations/0094_property_reference_documents.sql`; property-scoped routes in `artifacts/api-server/src/routes/aerial-quote.ts`; shared client/prospect panel `artifacts/contractor-app/src/components/PropertyReferenceDocuments.tsx`
 - Existing architecture baseline: `.agents/architecture/CONSTITUTION.md`; `.agents/architecture/SYSTEM_REGISTRY.md:525-534`; `.agents/architecture/DECISIONS.md:805-833`; `docs/aerial-quote-existing-capability-audit-2026-11-18.md`; `docs/aerial-quote-phase-1-technical-design.md`
