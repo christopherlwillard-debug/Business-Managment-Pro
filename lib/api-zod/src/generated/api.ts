@@ -4260,6 +4260,177 @@ export const CreatePropertyMeasurementRevisionBody = zod.object({
 });
 
 /**
+ * @summary List private reference documents for a property
+ */
+export const ListPropertyReferenceDocumentsParams = zod.object({
+  propertyId: zod.coerce.number(),
+});
+
+export const ListPropertyReferenceDocumentsQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+export const ListPropertyReferenceDocumentsResponseItem = zod.object({
+  id: zod.string(),
+  displayName: zod.string(),
+  originalFileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  category: zod.enum([
+    "site_plan",
+    "landscape_drawing",
+    "engineering_plan",
+    "property_sketch",
+    "existing_takeoff",
+    "photograph",
+    "other",
+  ]),
+  status: zod.enum(["uploading", "available", "archived"]),
+  uploadedBy: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+  archivedAt: zod.string().nullish(),
+  contentUrl: zod.string().nullish(),
+});
+export const ListPropertyReferenceDocumentsResponse = zod.array(
+  ListPropertyReferenceDocumentsResponseItem,
+);
+
+/**
+ * @summary Reserve a private property document and return an upload URL
+ */
+export const RequestPropertyReferenceDocumentUploadParams = zod.object({
+  propertyId: zod.coerce.number(),
+});
+
+export const requestPropertyReferenceDocumentUploadBodyDisplayNameMax = 180;
+
+export const requestPropertyReferenceDocumentUploadBodyFileNameMax = 255;
+
+export const requestPropertyReferenceDocumentUploadBodySizeMax = 26214400;
+
+export const requestPropertyReferenceDocumentUploadBodyContentTypeMax = 120;
+
+export const RequestPropertyReferenceDocumentUploadBody = zod.object({
+  businessId: zod.number(),
+  displayName: zod
+    .string()
+    .min(1)
+    .max(requestPropertyReferenceDocumentUploadBodyDisplayNameMax),
+  fileName: zod
+    .string()
+    .min(1)
+    .max(requestPropertyReferenceDocumentUploadBodyFileNameMax),
+  size: zod
+    .number()
+    .min(1)
+    .max(requestPropertyReferenceDocumentUploadBodySizeMax),
+  contentType: zod
+    .string()
+    .min(1)
+    .max(requestPropertyReferenceDocumentUploadBodyContentTypeMax),
+  category: zod.enum([
+    "site_plan",
+    "landscape_drawing",
+    "engineering_plan",
+    "property_sketch",
+    "existing_takeoff",
+    "photograph",
+    "other",
+  ]),
+});
+
+/**
+ * @summary Confirm a direct upload has completed
+ */
+export const CompletePropertyReferenceDocumentUploadParams = zod.object({
+  propertyId: zod.coerce.number(),
+  documentId: zod.coerce.string(),
+});
+
+export const CompletePropertyReferenceDocumentUploadBody = zod.object({
+  businessId: zod.number(),
+});
+
+export const CompletePropertyReferenceDocumentUploadResponse = zod.object({
+  id: zod.string(),
+  displayName: zod.string(),
+  originalFileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  category: zod.enum([
+    "site_plan",
+    "landscape_drawing",
+    "engineering_plan",
+    "property_sketch",
+    "existing_takeoff",
+    "photograph",
+    "other",
+  ]),
+  status: zod.enum(["uploading", "available", "archived"]),
+  uploadedBy: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+  archivedAt: zod.string().nullish(),
+  contentUrl: zod.string().nullish(),
+});
+
+/**
+ * @summary Rename or archive a property reference document
+ */
+export const UpdatePropertyReferenceDocumentParams = zod.object({
+  propertyId: zod.coerce.number(),
+  documentId: zod.coerce.string(),
+});
+
+export const updatePropertyReferenceDocumentBodyDisplayNameMax = 180;
+
+export const UpdatePropertyReferenceDocumentBody = zod.object({
+  businessId: zod.number(),
+  displayName: zod
+    .string()
+    .min(1)
+    .max(updatePropertyReferenceDocumentBodyDisplayNameMax)
+    .optional(),
+  archive: zod.boolean().optional(),
+});
+
+export const UpdatePropertyReferenceDocumentResponse = zod.object({
+  id: zod.string(),
+  displayName: zod.string(),
+  originalFileName: zod.string(),
+  contentType: zod.string(),
+  size: zod.number(),
+  category: zod.enum([
+    "site_plan",
+    "landscape_drawing",
+    "engineering_plan",
+    "property_sketch",
+    "existing_takeoff",
+    "photograph",
+    "other",
+  ]),
+  status: zod.enum(["uploading", "available", "archived"]),
+  uploadedBy: zod.string().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+  archivedAt: zod.string().nullish(),
+  contentUrl: zod.string().nullish(),
+});
+
+/**
+ * @summary Stream a private property reference document
+ */
+export const DownloadPropertyReferenceDocumentParams = zod.object({
+  propertyId: zod.coerce.number(),
+  documentId: zod.coerce.string(),
+});
+
+export const DownloadPropertyReferenceDocumentQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+/**
  * @summary List versioned service pricing profiles
  */
 export const ListAerialQuotePricingProfilesQueryParams = zod.object({
@@ -4671,9 +4842,6 @@ export const GetEstimateQuoteCenterResponse = zod.object({
       title: zod.string(),
       clientName: zod.string().nullish(),
       total: zod.number(),
-      subtotal: zod.number().nullish(),
-      adjustment: zod.number().nullish(),
-      tax: zod.number().nullish(),
       workAddress: zod.string().nullish(),
       terms: zod.string().nullish(),
       decisionMethod: zod.string().nullish(),

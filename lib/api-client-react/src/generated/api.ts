@@ -57,6 +57,7 @@ import type {
   DailyLog,
   DashboardStats,
   DecideContractWorkOrderParams,
+  DownloadPropertyReferenceDocumentParams,
   ErrorEnvelope,
   Estimate,
   EstimateQuoteBusinessScopeInput,
@@ -107,6 +108,7 @@ import type {
   ListMileageLogsParams,
   ListPropertyBusinessAccessParams,
   ListPropertyMeasurementRevisionsParams,
+  ListPropertyReferenceDocumentsParams,
   LogoutSuccess,
   ManualEstimateQuoteResponseInput,
   MaterialListInvoiceAssignmentHistoryEvent,
@@ -133,6 +135,11 @@ import type {
   PropertyBusinessAccessInput,
   PropertyInput,
   PropertyMeasurementRevision,
+  PropertyReferenceDocument,
+  PropertyReferenceDocumentBusinessInput,
+  PropertyReferenceDocumentUpdateInput,
+  PropertyReferenceDocumentUpload,
+  PropertyReferenceDocumentUploadInput,
   PropertyUpdateInput,
   PublicEstimateQuote,
   PublicEstimateQuoteResponseInput,
@@ -9149,6 +9156,615 @@ export const useCreatePropertyMeasurementRevision = <
     getCreatePropertyMeasurementRevisionMutationOptions(options),
   );
 };
+
+/**
+ * @summary List private reference documents for a property
+ */
+export const getListPropertyReferenceDocumentsUrl = (
+  propertyId: number,
+  params: ListPropertyReferenceDocumentsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/properties/${propertyId}/reference-documents?${stringifiedParams}`
+    : `/api/aerial-quote/properties/${propertyId}/reference-documents`;
+};
+
+export const listPropertyReferenceDocuments = async (
+  propertyId: number,
+  params: ListPropertyReferenceDocumentsParams,
+  options?: RequestInit,
+): Promise<PropertyReferenceDocument[]> => {
+  return customFetch<PropertyReferenceDocument[]>(
+    getListPropertyReferenceDocumentsUrl(propertyId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListPropertyReferenceDocumentsQueryKey = (
+  propertyId: number,
+  params?: ListPropertyReferenceDocumentsParams,
+) => {
+  return [
+    `/api/aerial-quote/properties/${propertyId}/reference-documents`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListPropertyReferenceDocumentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPropertyReferenceDocuments>>,
+  TError = ErrorType<void>,
+>(
+  propertyId: number,
+  params: ListPropertyReferenceDocumentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPropertyReferenceDocuments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListPropertyReferenceDocumentsQueryKey(propertyId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPropertyReferenceDocuments>>
+  > = ({ signal }) =>
+    listPropertyReferenceDocuments(propertyId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!propertyId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPropertyReferenceDocuments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPropertyReferenceDocumentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPropertyReferenceDocuments>>
+>;
+export type ListPropertyReferenceDocumentsQueryError = ErrorType<void>;
+
+/**
+ * @summary List private reference documents for a property
+ */
+
+export function useListPropertyReferenceDocuments<
+  TData = Awaited<ReturnType<typeof listPropertyReferenceDocuments>>,
+  TError = ErrorType<void>,
+>(
+  propertyId: number,
+  params: ListPropertyReferenceDocumentsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPropertyReferenceDocuments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPropertyReferenceDocumentsQueryOptions(
+    propertyId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Reserve a private property document and return an upload URL
+ */
+export const getRequestPropertyReferenceDocumentUploadUrl = (
+  propertyId: number,
+) => {
+  return `/api/aerial-quote/properties/${propertyId}/reference-documents`;
+};
+
+export const requestPropertyReferenceDocumentUpload = async (
+  propertyId: number,
+  propertyReferenceDocumentUploadInput: PropertyReferenceDocumentUploadInput,
+  options?: RequestInit,
+): Promise<PropertyReferenceDocumentUpload> => {
+  return customFetch<PropertyReferenceDocumentUpload>(
+    getRequestPropertyReferenceDocumentUploadUrl(propertyId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(propertyReferenceDocumentUploadInput),
+    },
+  );
+};
+
+export const getRequestPropertyReferenceDocumentUploadMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>,
+    TError,
+    {
+      propertyId: number;
+      data: BodyType<PropertyReferenceDocumentUploadInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>,
+  TError,
+  { propertyId: number; data: BodyType<PropertyReferenceDocumentUploadInput> },
+  TContext
+> => {
+  const mutationKey = ["requestPropertyReferenceDocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>,
+    { propertyId: number; data: BodyType<PropertyReferenceDocumentUploadInput> }
+  > = (props) => {
+    const { propertyId, data } = props ?? {};
+
+    return requestPropertyReferenceDocumentUpload(
+      propertyId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestPropertyReferenceDocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>
+>;
+export type RequestPropertyReferenceDocumentUploadMutationBody =
+  BodyType<PropertyReferenceDocumentUploadInput>;
+export type RequestPropertyReferenceDocumentUploadMutationError =
+  ErrorType<void>;
+
+/**
+ * @summary Reserve a private property document and return an upload URL
+ */
+export const useRequestPropertyReferenceDocumentUpload = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>,
+    TError,
+    {
+      propertyId: number;
+      data: BodyType<PropertyReferenceDocumentUploadInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestPropertyReferenceDocumentUpload>>,
+  TError,
+  { propertyId: number; data: BodyType<PropertyReferenceDocumentUploadInput> },
+  TContext
+> => {
+  return useMutation(
+    getRequestPropertyReferenceDocumentUploadMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Confirm a direct upload has completed
+ */
+export const getCompletePropertyReferenceDocumentUploadUrl = (
+  propertyId: number,
+  documentId: string,
+) => {
+  return `/api/aerial-quote/properties/${propertyId}/reference-documents/${documentId}/complete`;
+};
+
+export const completePropertyReferenceDocumentUpload = async (
+  propertyId: number,
+  documentId: string,
+  propertyReferenceDocumentBusinessInput: PropertyReferenceDocumentBusinessInput,
+  options?: RequestInit,
+): Promise<PropertyReferenceDocument> => {
+  return customFetch<PropertyReferenceDocument>(
+    getCompletePropertyReferenceDocumentUploadUrl(propertyId, documentId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(propertyReferenceDocumentBusinessInput),
+    },
+  );
+};
+
+export const getCompletePropertyReferenceDocumentUploadMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>,
+    TError,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentBusinessInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>,
+  TError,
+  {
+    propertyId: number;
+    documentId: string;
+    data: BodyType<PropertyReferenceDocumentBusinessInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["completePropertyReferenceDocumentUpload"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentBusinessInput>;
+    }
+  > = (props) => {
+    const { propertyId, documentId, data } = props ?? {};
+
+    return completePropertyReferenceDocumentUpload(
+      propertyId,
+      documentId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompletePropertyReferenceDocumentUploadMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>
+>;
+export type CompletePropertyReferenceDocumentUploadMutationBody =
+  BodyType<PropertyReferenceDocumentBusinessInput>;
+export type CompletePropertyReferenceDocumentUploadMutationError =
+  ErrorType<void>;
+
+/**
+ * @summary Confirm a direct upload has completed
+ */
+export const useCompletePropertyReferenceDocumentUpload = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>,
+    TError,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentBusinessInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completePropertyReferenceDocumentUpload>>,
+  TError,
+  {
+    propertyId: number;
+    documentId: string;
+    data: BodyType<PropertyReferenceDocumentBusinessInput>;
+  },
+  TContext
+> => {
+  return useMutation(
+    getCompletePropertyReferenceDocumentUploadMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Rename or archive a property reference document
+ */
+export const getUpdatePropertyReferenceDocumentUrl = (
+  propertyId: number,
+  documentId: string,
+) => {
+  return `/api/aerial-quote/properties/${propertyId}/reference-documents/${documentId}`;
+};
+
+export const updatePropertyReferenceDocument = async (
+  propertyId: number,
+  documentId: string,
+  propertyReferenceDocumentUpdateInput: PropertyReferenceDocumentUpdateInput,
+  options?: RequestInit,
+): Promise<PropertyReferenceDocument> => {
+  return customFetch<PropertyReferenceDocument>(
+    getUpdatePropertyReferenceDocumentUrl(propertyId, documentId),
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(propertyReferenceDocumentUpdateInput),
+    },
+  );
+};
+
+export const getUpdatePropertyReferenceDocumentMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePropertyReferenceDocument>>,
+    TError,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentUpdateInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updatePropertyReferenceDocument>>,
+  TError,
+  {
+    propertyId: number;
+    documentId: string;
+    data: BodyType<PropertyReferenceDocumentUpdateInput>;
+  },
+  TContext
+> => {
+  const mutationKey = ["updatePropertyReferenceDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updatePropertyReferenceDocument>>,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentUpdateInput>;
+    }
+  > = (props) => {
+    const { propertyId, documentId, data } = props ?? {};
+
+    return updatePropertyReferenceDocument(
+      propertyId,
+      documentId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdatePropertyReferenceDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updatePropertyReferenceDocument>>
+>;
+export type UpdatePropertyReferenceDocumentMutationBody =
+  BodyType<PropertyReferenceDocumentUpdateInput>;
+export type UpdatePropertyReferenceDocumentMutationError = ErrorType<void>;
+
+/**
+ * @summary Rename or archive a property reference document
+ */
+export const useUpdatePropertyReferenceDocument = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updatePropertyReferenceDocument>>,
+    TError,
+    {
+      propertyId: number;
+      documentId: string;
+      data: BodyType<PropertyReferenceDocumentUpdateInput>;
+    },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updatePropertyReferenceDocument>>,
+  TError,
+  {
+    propertyId: number;
+    documentId: string;
+    data: BodyType<PropertyReferenceDocumentUpdateInput>;
+  },
+  TContext
+> => {
+  return useMutation(
+    getUpdatePropertyReferenceDocumentMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Stream a private property reference document
+ */
+export const getDownloadPropertyReferenceDocumentUrl = (
+  propertyId: number,
+  documentId: string,
+  params: DownloadPropertyReferenceDocumentParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/properties/${propertyId}/reference-documents/${documentId}/content?${stringifiedParams}`
+    : `/api/aerial-quote/properties/${propertyId}/reference-documents/${documentId}/content`;
+};
+
+export const downloadPropertyReferenceDocument = async (
+  propertyId: number,
+  documentId: string,
+  params: DownloadPropertyReferenceDocumentParams,
+  options?: RequestInit,
+): Promise<Blob> => {
+  return customFetch<Blob>(
+    getDownloadPropertyReferenceDocumentUrl(propertyId, documentId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getDownloadPropertyReferenceDocumentQueryKey = (
+  propertyId: number,
+  documentId: string,
+  params?: DownloadPropertyReferenceDocumentParams,
+) => {
+  return [
+    `/api/aerial-quote/properties/${propertyId}/reference-documents/${documentId}/content`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getDownloadPropertyReferenceDocumentQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>,
+  TError = ErrorType<void>,
+>(
+  propertyId: number,
+  documentId: string,
+  params: DownloadPropertyReferenceDocumentParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDownloadPropertyReferenceDocumentQueryKey(
+      propertyId,
+      documentId,
+      params,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>
+  > = ({ signal }) =>
+    downloadPropertyReferenceDocument(propertyId, documentId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(propertyId && documentId),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type DownloadPropertyReferenceDocumentQueryResult = NonNullable<
+  Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>
+>;
+export type DownloadPropertyReferenceDocumentQueryError = ErrorType<void>;
+
+/**
+ * @summary Stream a private property reference document
+ */
+
+export function useDownloadPropertyReferenceDocument<
+  TData = Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>,
+  TError = ErrorType<void>,
+>(
+  propertyId: number,
+  documentId: string,
+  params: DownloadPropertyReferenceDocumentParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof downloadPropertyReferenceDocument>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getDownloadPropertyReferenceDocumentQueryOptions(
+    propertyId,
+    documentId,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 /**
  * @summary List versioned service pricing profiles

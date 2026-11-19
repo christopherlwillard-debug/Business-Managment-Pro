@@ -1629,6 +1629,100 @@ export interface Property {
   accessPermission?: PropertyAccessPermission;
 }
 
+export type PropertyReferenceDocumentCategory =
+  (typeof PropertyReferenceDocumentCategory)[keyof typeof PropertyReferenceDocumentCategory];
+
+export const PropertyReferenceDocumentCategory = {
+  site_plan: "site_plan",
+  landscape_drawing: "landscape_drawing",
+  engineering_plan: "engineering_plan",
+  property_sketch: "property_sketch",
+  existing_takeoff: "existing_takeoff",
+  photograph: "photograph",
+  other: "other",
+} as const;
+
+export type PropertyReferenceDocumentStatus =
+  (typeof PropertyReferenceDocumentStatus)[keyof typeof PropertyReferenceDocumentStatus];
+
+export const PropertyReferenceDocumentStatus = {
+  uploading: "uploading",
+  available: "available",
+  archived: "archived",
+} as const;
+
+export interface PropertyReferenceDocument {
+  id: string;
+  displayName: string;
+  originalFileName: string;
+  contentType: string;
+  size: number;
+  category: PropertyReferenceDocumentCategory;
+  status: PropertyReferenceDocumentStatus;
+  uploadedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt?: string | null;
+  contentUrl?: string | null;
+}
+
+export interface PropertyReferenceDocumentBusinessInput {
+  businessId: number;
+}
+
+export type PropertyReferenceDocumentUploadInputCategory =
+  (typeof PropertyReferenceDocumentUploadInputCategory)[keyof typeof PropertyReferenceDocumentUploadInputCategory];
+
+export const PropertyReferenceDocumentUploadInputCategory = {
+  site_plan: "site_plan",
+  landscape_drawing: "landscape_drawing",
+  engineering_plan: "engineering_plan",
+  property_sketch: "property_sketch",
+  existing_takeoff: "existing_takeoff",
+  photograph: "photograph",
+  other: "other",
+} as const;
+
+export interface PropertyReferenceDocumentUploadInput {
+  businessId: number;
+  /**
+   * @minLength 1
+   * @maxLength 180
+   */
+  displayName: string;
+  /**
+   * @minLength 1
+   * @maxLength 255
+   */
+  fileName: string;
+  /**
+   * @minimum 1
+   * @maximum 26214400
+   */
+  size: number;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  contentType: string;
+  category: PropertyReferenceDocumentUploadInputCategory;
+}
+
+export interface PropertyReferenceDocumentUpload {
+  document: PropertyReferenceDocument;
+  uploadUrl: string;
+}
+
+export interface PropertyReferenceDocumentUpdateInput {
+  businessId: number;
+  /**
+   * @minLength 1
+   * @maxLength 180
+   */
+  displayName?: string;
+  archive?: boolean;
+}
+
 export interface PropertyInput {
   businessId?: number;
   clientId?: number | null;
@@ -2061,9 +2155,6 @@ export interface EstimateQuoteCenterItem {
   /** @nullable */
   clientName?: string | null;
   total: number;
-  subtotal?: number | null;
-  adjustment?: number | null;
-  tax?: number | null;
   /** @nullable */
   workAddress?: string | null;
   /** @nullable */
@@ -3166,6 +3257,14 @@ export type RevokePropertyBusinessAccessParams = {
 };
 
 export type ListPropertyMeasurementRevisionsParams = {
+  businessId: number;
+};
+
+export type ListPropertyReferenceDocumentsParams = {
+  businessId: number;
+};
+
+export type DownloadPropertyReferenceDocumentParams = {
   businessId: number;
 };
 

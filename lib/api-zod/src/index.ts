@@ -10,6 +10,8 @@ export type {
   GrantPropertyBusinessAccessParams,
   ListPropertyBusinessAccessParams,
   ListPropertyMeasurementRevisionsParams,
+  ListPropertyReferenceDocumentsParams,
+  DownloadPropertyReferenceDocumentParams,
   RevokePropertyBusinessAccessParams,
   DecideContractWorkOrderParams,
   ListContractClientWorkTypesParams,

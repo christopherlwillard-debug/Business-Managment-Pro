@@ -361,7 +361,10 @@ router.get("/:id", async (req, res) => {
         newValue: e.newValue ?? null,
         createdAt: e.createdAt instanceof Date ? e.createdAt.toISOString() : e.createdAt,
       })),
-      properties,
+      properties: properties.map(property => {
+        const { referenceDocuments: _privateDocuments, ...safeProperty } = property;
+        return safeProperty;
+      }),
       estimates,
       serviceVisits: visits.map((v) => ({
         id: v.id,

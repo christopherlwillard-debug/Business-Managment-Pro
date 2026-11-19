@@ -16,6 +16,7 @@ import {
   type ServicePricingProfile,
 } from "@workspace/api-client-react";
 import { Building2, ChevronDown, ChevronRight, FilePlus2, Ruler } from "lucide-react";
+import { PropertyReferenceDocuments } from "@/components/PropertyReferenceDocuments";
 import { useToast } from "@/hooks/use-toast";
 import { cn, formatCurrency } from "@/lib/utils";
 
@@ -234,6 +235,11 @@ export function ClientPropertiesTab({
 
                 {isSelected && (
                   <div className="border-t p-4 space-y-4">
+                    <PropertyReferenceDocuments
+                      propertyId={property.id}
+                      businessId={businessId}
+                      canManage={property.accessPermission === "manage"}
+                    />
                     {revisionsQuery.isLoading ? (
                       <div className="h-12 rounded-lg bg-muted animate-pulse" />
                     ) : revisionsQuery.isError ? (

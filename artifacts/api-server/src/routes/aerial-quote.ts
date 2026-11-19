@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { ObjectNotFoundError, ObjectStorageService } from "../lib/objectStorage.js";
 import { db } from "@workspace/db";
 import {
   businessesTable,
@@ -22,6 +24,17 @@ import {
   CreatePropertyMeasurementRevisionBody,
   GrantPropertyBusinessAccessBody,
   UpdateAerialQuotePropertyBody,
+  ListPropertyReferenceDocumentsQueryParams,
+  ListPropertyReferenceDocumentsResponse,
+  RequestPropertyReferenceDocumentUploadParams,
+  RequestPropertyReferenceDocumentUploadBody,
+  CompletePropertyReferenceDocumentUploadParams,
+  CompletePropertyReferenceDocumentUploadBody,
+  CompletePropertyReferenceDocumentUploadResponse,
+  UpdatePropertyReferenceDocumentParams,
+  UpdatePropertyReferenceDocumentBody,
+  UpdatePropertyReferenceDocumentResponse,
+  DownloadPropertyReferenceDocumentQueryParams,
 } from "@workspace/api-zod";
 import {
   canonicalRecordBusiness,
@@ -37,8 +50,32 @@ import { calculateEstimateTotals } from "../lib/estimate-totals.js";
 import { roundCurrency } from "@workspace/api-zod";
 import { calculateServiceEstimate, servicePricingRulesSchema } from "../lib/aerial-quote-engine.js";
 import { hasPropertyPermission } from "../lib/property-access.js";
+import type { PropertyReferenceDocumentRecord } from "@workspace/db/schema";
 
 const router = Router();
+const objectStorage = new ObjectStorageService();
+const propertyDocumentCategories = new Set([
+  "site_plan",
+  "landscape_drawing",
+  "engineering_plan",
+  "property_sketch",
+  "existing_takeoff",
+  "photograph",
+  "other",
+]);
+const propertyDocumentContentTypes = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
+const MAX_PROPERTY_DOCUMENT_BYTES = 25 * 1024 * 1024;
 const serviceKeys = new Set([
   "lawn_mowing",
   "landscaping",
@@ -66,6 +103,74 @@ async function loadPropertyInScope(
     if (!hasPropertyPermission(grant?.permission, permission)) return { error: "Property not found" as const };
   }
   return { property };
+}
+
+function publicProperty(property: typeof propertiesTable.$inferSelect) {
+  const { referenceDocuments: _privateDocuments, ...safeProperty } = property;
+  return safeProperty;
+}
+
+function publicPropertyDocument(
+  propertyId: number,
+  businessId: number,
+  document: PropertyReferenceDocumentRecord,
+) {
+  return {
+    id: document.id,
+    displayName: document.displayName,
+    originalFileName: document.originalFileName,
+    contentType: document.contentType,
+    size: document.size,
+    category: document.category,
+    status: document.status,
+    uploadedBy: document.uploadedBy,
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+    archivedAt: document.archivedAt,
+    contentUrl: document.status === "available"
+      ? `/api/aerial-quote/properties/${propertyId}/reference-documents/${document.id}/content?businessId=${businessId}`
+      : null,
+  };
+}
+
+async function mutatePropertyDocuments(
+  propertyId: number,
+  businessId: number,
+  mutation: (documents: PropertyReferenceDocumentRecord[]) => PropertyReferenceDocumentRecord[],
+): Promise<
+  | { ok: true; property: typeof propertiesTable.$inferSelect; documents: PropertyReferenceDocumentRecord[] }
+  | { ok: false; status: 404 | 409; error: string }
+> {
+  return db.transaction(async (tx) => {
+    const [property] = await tx.select().from(propertiesTable)
+      .where(eq(propertiesTable.id, propertyId)).for("update").limit(1);
+    if (!property) return { ok: false, status: 404, error: "Property not found" };
+    if (property.businessId !== businessId) {
+      const [grant] = await tx.select({ permission: propertyBusinessAccessTable.permission })
+        .from(propertyBusinessAccessTable)
+        .where(and(
+          eq(propertyBusinessAccessTable.propertyId, propertyId),
+          eq(propertyBusinessAccessTable.businessId, businessId),
+          isNull(propertyBusinessAccessTable.revokedAt),
+        )).limit(1);
+      if (!hasPropertyPermission(grant?.permission, "manage")) {
+        return { ok: false, status: 404, error: "Property not found" };
+      }
+    }
+    const documents = mutation(property.referenceDocuments ?? []);
+    const [updated] = await tx.update(propertiesTable).set({
+      referenceDocuments: documents,
+      updatedAt: new Date(),
+    }).where(eq(propertiesTable.id, propertyId)).returning();
+    return { ok: true, property: updated, documents };
+  });
+}
+
+function findPropertyDocument(
+  documents: PropertyReferenceDocumentRecord[],
+  documentId: string,
+): PropertyReferenceDocumentRecord | undefined {
+  return documents.find(document => document.id === documentId);
 }
 
 async function validateClient(clientId: number | null | undefined, businessId: number) {
@@ -121,7 +226,7 @@ router.get("/properties", async (req, res): Promise<void> => {
     .where(filters.length ? and(...filters) : undefined)
     .orderBy(desc(propertiesTable.updatedAt));
   res.json(rows.map(property => ({
-    ...property,
+    ...publicProperty(property),
     accessPermission: property.businessId === business.id
       ? "manage"
       : permissionsByProperty.get(property.id) ?? "view",
@@ -163,7 +268,7 @@ router.post("/properties", async (req, res): Promise<void> => {
     permission: "manage",
     grantedBy: getRequestUserId(req) ?? null,
   });
-  res.status(201).json({ ...property, accessPermission: "manage" });
+  res.status(201).json({ ...publicProperty(property), accessPermission: "manage" });
 });
 
 router.put("/properties/:propertyId", async (req, res): Promise<void> => {
@@ -215,7 +320,7 @@ router.put("/properties/:propertyId", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Property not found" });
     return;
   }
-  res.json({ ...updated, accessPermission: "manage" });
+  res.json({ ...publicProperty(updated), accessPermission: "manage" });
 });
 
 router.get("/properties/:propertyId/access", async (req, res): Promise<void> => {
@@ -353,6 +458,239 @@ router.post("/properties/:propertyId/measurement-revisions", async (req, res): P
     return created;
   });
   res.status(201).json(revision);
+});
+
+router.get("/properties/:propertyId/reference-documents", async (req, res): Promise<void> => {
+  const rawPropertyId = Array.isArray(req.params.propertyId) ? req.params.propertyId[0] : req.params.propertyId;
+  const propertyId = Number(rawPropertyId);
+  const parsedQuery = ListPropertyReferenceDocumentsQueryParams.safeParse(req.query);
+  if (!Number.isSafeInteger(propertyId) || propertyId <= 0 || !parsedQuery.success) {
+    res.status(400).json({ error: "Valid propertyId and businessId are required" });
+    return;
+  }
+  const business = await requestedBusiness(req);
+  if (!business || business.id !== parsedQuery.data.businessId) {
+    res.status(400).json({ error: "A valid active businessId is required" });
+    return;
+  }
+  const result = await loadPropertyInScope(propertyId, business.id, "view");
+  if ("error" in result) {
+    res.status(404).json({ error: result.error });
+    return;
+  }
+  res.json(ListPropertyReferenceDocumentsResponse.parse(
+    (result.property.referenceDocuments ?? []).map(document =>
+      publicPropertyDocument(propertyId, business.id, document)),
+  ));
+});
+
+router.post("/properties/:propertyId/reference-documents", async (req, res): Promise<void> => {
+  const parsedParams = RequestPropertyReferenceDocumentUploadParams.safeParse(req.params);
+  const parsedBody = RequestPropertyReferenceDocumentUploadBody.safeParse(req.body);
+  const owner = await resolveMutationBusiness(req);
+  if (!parsedParams.success || !parsedBody.success || !owner.ok) {
+    res.status(400).json({ error: !parsedBody.success ? parsedBody.error.message : owner.ok ? "Invalid propertyId" : owner.error });
+    return;
+  }
+  const input = parsedBody.data;
+  const contentType = input.contentType.split(";")[0].trim().toLowerCase();
+  const fileName = input.fileName.trim().replace(/\\/g, "/").split("/").pop() ?? "";
+  if (input.businessId !== owner.business.id
+    || !Number.isSafeInteger(input.size)
+    || input.size <= 0
+    || input.size > MAX_PROPERTY_DOCUMENT_BYTES
+    || !propertyDocumentContentTypes.has(contentType)
+    || !propertyDocumentCategories.has(input.category)
+    || !fileName
+    || fileName.length > 255
+    || !input.displayName.trim()) {
+    res.status(400).json({ error: "Choose a supported file up to 25 MB and provide a valid name and category." });
+    return;
+  }
+  try {
+    const { uploadURL, objectPath } = await objectStorage.getObjectEntityUploadURLForSubPath("property-reference-documents");
+    const document: PropertyReferenceDocumentRecord = {
+      id: randomUUID(),
+      displayName: input.displayName.trim(),
+      originalFileName: fileName,
+      contentType,
+      size: input.size,
+      category: input.category,
+      objectPath,
+      status: "uploading",
+      uploadedBy: getRequestUserId(req) ?? null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      archivedAt: null,
+    };
+    const result = await mutatePropertyDocuments(parsedParams.data.propertyId, owner.business.id, documents => [
+      ...documents,
+      document,
+    ]);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({
+      document: publicPropertyDocument(parsedParams.data.propertyId, owner.business.id, document),
+      uploadUrl: uploadURL,
+    });
+  } catch (error) {
+    res.status(500).json({ error: "Could not prepare this property document upload" });
+  }
+});
+
+router.post("/properties/:propertyId/reference-documents/:documentId/complete", async (req, res): Promise<void> => {
+  const parsedParams = CompletePropertyReferenceDocumentUploadParams.safeParse(req.params);
+  const parsedBody = CompletePropertyReferenceDocumentUploadBody.safeParse(req.body);
+  const owner = await resolveMutationBusiness(req);
+  if (!parsedParams.success || !parsedBody.success || !owner.ok || parsedBody.data.businessId !== owner.business.id) {
+    res.status(400).json({ error: "Valid property, document, and business identifiers are required" });
+    return;
+  }
+  const propertyResult = await loadPropertyInScope(parsedParams.data.propertyId, owner.business.id, "manage");
+  if ("error" in propertyResult) {
+    res.status(404).json({ error: propertyResult.error });
+    return;
+  }
+  const pending = findPropertyDocument(propertyResult.property.referenceDocuments ?? [], parsedParams.data.documentId);
+  if (!pending || pending.status === "archived") {
+    res.status(404).json({ error: "Pending property document not found" });
+    return;
+  }
+  try {
+    const file = await objectStorage.getObjectEntityFile(pending.objectPath);
+    const [metadata] = await file.getMetadata();
+    const uploadedSize = Number(metadata.size);
+    const uploadedType = String(metadata.contentType ?? "").split(";")[0].trim().toLowerCase();
+    if (uploadedSize !== pending.size || uploadedType !== pending.contentType) {
+      res.status(409).json({ error: "The uploaded file does not match the reserved document details." });
+      return;
+    }
+    const result = await mutatePropertyDocuments(parsedParams.data.propertyId, owner.business.id, documents =>
+      documents.map(document => document.id === pending.id && document.status === "uploading"
+        ? { ...document, status: "available", updatedAt: new Date().toISOString() }
+        : document),
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const completed = findPropertyDocument(result.documents, pending.id);
+    if (!completed || completed.status !== "available") {
+      res.status(409).json({ error: "This property document is no longer awaiting upload completion." });
+      return;
+    }
+    res.json(CompletePropertyReferenceDocumentUploadResponse.parse(
+      publicPropertyDocument(parsedParams.data.propertyId, owner.business.id, completed),
+    ));
+  } catch (error) {
+    if (error instanceof ObjectNotFoundError) {
+      res.status(409).json({ error: "The file has not finished uploading. Please retry the upload." });
+      return;
+    }
+    res.status(500).json({ error: "Could not confirm this property document upload" });
+  }
+});
+
+router.patch("/properties/:propertyId/reference-documents/:documentId", async (req, res): Promise<void> => {
+  const parsedParams = UpdatePropertyReferenceDocumentParams.safeParse(req.params);
+  const parsedBody = UpdatePropertyReferenceDocumentBody.safeParse(req.body);
+  const owner = await resolveMutationBusiness(req);
+  if (!parsedParams.success || !parsedBody.success || !owner.ok || parsedBody.data.businessId !== owner.business.id) {
+    res.status(400).json({ error: "Valid property, document, and business identifiers are required" });
+    return;
+  }
+  const { displayName, archive } = parsedBody.data;
+  if ((!displayName || !displayName.trim()) && archive !== true) {
+    res.status(400).json({ error: "Provide a new name or archive the document." });
+    return;
+  }
+  let missingDocument = false;
+  let archivedDocument = false;
+  const result = await mutatePropertyDocuments(parsedParams.data.propertyId, owner.business.id, documents =>
+    documents.map(document => {
+      if (document.id !== parsedParams.data.documentId) return document;
+      if (document.status === "archived") {
+        archivedDocument = true;
+        return document;
+      }
+      if (archive === true) {
+        return { ...document, status: "archived", archivedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      }
+      return { ...document, displayName: displayName!.trim(), updatedAt: new Date().toISOString() };
+    }),
+  );
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+  const updated = findPropertyDocument(result.documents, parsedParams.data.documentId);
+  if (!updated) missingDocument = true;
+  if (missingDocument) {
+    res.status(404).json({ error: "Property document not found" });
+    return;
+  }
+  if (archivedDocument && displayName) {
+    res.status(409).json({ error: "Archived property documents cannot be renamed." });
+    return;
+  }
+  res.json(UpdatePropertyReferenceDocumentResponse.parse(
+    publicPropertyDocument(parsedParams.data.propertyId, owner.business.id, updated!),
+  ));
+});
+
+router.get("/properties/:propertyId/reference-documents/:documentId/content", async (req, res): Promise<void> => {
+  const rawPropertyId = Array.isArray(req.params.propertyId) ? req.params.propertyId[0] : req.params.propertyId;
+  const propertyId = Number(rawPropertyId);
+  const documentId = Array.isArray(req.params.documentId) ? req.params.documentId[0] : req.params.documentId;
+  const parsedQuery = DownloadPropertyReferenceDocumentQueryParams.safeParse(req.query);
+  if (!Number.isSafeInteger(propertyId) || propertyId <= 0 || !documentId || !parsedQuery.success) {
+    res.status(400).json({ error: "Valid propertyId, documentId, and businessId are required" });
+    return;
+  }
+  const business = await requestedBusiness(req);
+  if (!business || business.id !== parsedQuery.data.businessId) {
+    res.status(400).json({ error: "A valid active businessId is required" });
+    return;
+  }
+  const result = await loadPropertyInScope(propertyId, business.id, "view");
+  if ("error" in result) {
+    res.status(404).json({ error: result.error });
+    return;
+  }
+  const document = findPropertyDocument(result.property.referenceDocuments ?? [], documentId);
+  if (!document || document.status !== "available") {
+    res.status(404).json({ error: "Property document not found" });
+    return;
+  }
+  try {
+    const file = await objectStorage.getObjectEntityFile(document.objectPath);
+    const extension = document.originalFileName.includes(".")
+      ? document.originalFileName.slice(document.originalFileName.lastIndexOf("."))
+      : "";
+    const downloadName = (document.displayName.includes(".") || !extension
+      ? document.displayName
+      : `${document.displayName}${extension}`).replace(/[\r\n"]/g, "_");
+    res.setHeader("Content-Type", document.contentType);
+    res.setHeader("Content-Length", String(document.size));
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const stream = file.createReadStream();
+    stream.on("error", error => {
+      if (res.headersSent) res.destroy(error);
+      else res.status(500).json({ error: "Could not open this property document" });
+    });
+    stream.pipe(res);
+    return;
+  } catch (error) {
+    if (error instanceof ObjectNotFoundError) {
+      res.status(404).json({ error: "Property document not found" });
+      return;
+    }
+    res.status(500).json({ error: "Could not open this property document" });
+  }
 });
 
 router.get("/pricing-profiles", async (req, res): Promise<void> => {

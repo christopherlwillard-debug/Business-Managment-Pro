@@ -2113,6 +2113,130 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PropertyMeasurementRevision" }
+  /aerial-quote/properties/{propertyId}/reference-documents:
+    get:
+      operationId: listPropertyReferenceDocuments
+      tags: [estimates]
+      summary: List private reference documents for a property
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Property reference documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PropertyReferenceDocument" }
+        "404": { description: Property not found or caller cannot view it }
+    post:
+      operationId: requestPropertyReferenceDocumentUpload
+      tags: [estimates]
+      summary: Reserve a private property document and return an upload URL
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PropertyReferenceDocumentUploadInput" }
+      responses:
+        "201":
+          description: Reserved document and direct-upload URL
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyReferenceDocumentUpload" }
+        "400": { description: Invalid upload metadata }
+        "404": { description: Property not found or caller cannot manage it }
+  /aerial-quote/properties/{propertyId}/reference-documents/{documentId}/complete:
+    post:
+      operationId: completePropertyReferenceDocumentUpload
+      tags: [estimates]
+      summary: Confirm a direct upload has completed
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PropertyReferenceDocumentBusinessInput" }
+      responses:
+        "200":
+          description: Available property reference document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyReferenceDocument" }
+        "404": { description: Property or pending document not found }
+        "409": { description: Uploaded file is incomplete or does not match reserved metadata }
+  /aerial-quote/properties/{propertyId}/reference-documents/{documentId}:
+    patch:
+      operationId: updatePropertyReferenceDocument
+      tags: [estimates]
+      summary: Rename or archive a property reference document
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PropertyReferenceDocumentUpdateInput" }
+      responses:
+        "200":
+          description: Updated property reference document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PropertyReferenceDocument" }
+        "404": { description: Property or document not found }
+        "409": { description: Archived document cannot be renamed }
+  /aerial-quote/properties/{propertyId}/reference-documents/{documentId}/content:
+    get:
+      operationId: downloadPropertyReferenceDocument
+      tags: [estimates]
+      summary: Stream a private property reference document
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: documentId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Private document bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { description: Property or available document not found }
   /aerial-quote/pricing-profiles:
     get:
       operationId: listAerialQuotePricingProfiles
@@ -5078,6 +5202,59 @@ components:
         accessPermission: { type: string, enum: [view, measure, estimate, manage] }
       required: [id, businessId, label, createdAt]
 
+    PropertyReferenceDocument:
+      type: object
+      properties:
+        id: { type: string }
+        displayName: { type: string }
+        originalFileName: { type: string }
+        contentType: { type: string }
+        size: { type: integer }
+        category:
+          type: string
+          enum: [site_plan, landscape_drawing, engineering_plan, property_sketch, existing_takeoff, photograph, other]
+        status: { type: string, enum: [uploading, available, archived] }
+        uploadedBy: { type: string, nullable: true }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+        archivedAt: { type: string, nullable: true }
+        contentUrl: { type: string, nullable: true }
+      required: [id, displayName, originalFileName, contentType, size, category, status, createdAt, updatedAt]
+
+    PropertyReferenceDocumentBusinessInput:
+      type: object
+      properties:
+        businessId: { type: integer }
+      required: [businessId]
+
+    PropertyReferenceDocumentUploadInput:
+      type: object
+      properties:
+        businessId: { type: integer }
+        displayName: { type: string, minLength: 1, maxLength: 180 }
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        size: { type: integer, minimum: 1, maximum: 26214400 }
+        contentType: { type: string, minLength: 1, maxLength: 120 }
+        category:
+          type: string
+          enum: [site_plan, landscape_drawing, engineering_plan, property_sketch, existing_takeoff, photograph, other]
+      required: [businessId, displayName, fileName, size, contentType, category]
+
+    PropertyReferenceDocumentUpload:
+      type: object
+      properties:
+        document: { $ref: "#/components/schemas/PropertyReferenceDocument" }
+        uploadUrl: { type: string }
+      required: [document, uploadUrl]
+
+    PropertyReferenceDocumentUpdateInput:
+      type: object
+      properties:
+        businessId: { type: integer }
+        displayName: { type: string, minLength: 1, maxLength: 180 }
+        archive: { type: boolean }
+      required: [businessId]
+
     PropertyInput:
       type: object
       properties:
@@ -5398,6 +5575,9 @@ components:
         title: { type: string }
         clientName: { type: ["string", "null"] }
         total: { type: number }
+        subtotal: { type: ["number", "null"] }
+        adjustment: { type: ["number", "null"] }
+        tax: { type: ["number", "null"] }
         workAddress: { type: ["string", "null"] }
         terms: { type: ["string", "null"] }
         decisionMethod: { type: ["string", "null"] }

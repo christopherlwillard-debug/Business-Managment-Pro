@@ -20,12 +20,6 @@ export interface EstimateQuoteCenterItem {
   clientName?: string | null;
   total: number;
   /** @nullable */
-  subtotal?: number | null;
-  /** @nullable */
-  adjustment?: number | null;
-  /** @nullable */
-  tax?: number | null;
-  /** @nullable */
   workAddress?: string | null;
   /** @nullable */
   terms?: string | null;

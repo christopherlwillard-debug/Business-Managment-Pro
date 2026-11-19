@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
+import { Readable } from "node:stream";
 
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, unknown>,
@@ -19,6 +20,7 @@ const h = vi.hoisted(() => ({
     state: "KY",
     zip: "40000",
     notes: null,
+    referenceDocuments: [] as any[],
   },
   prospect: {
     id: 601,
@@ -66,6 +68,7 @@ const h = vi.hoisted(() => ({
   updates: [] as Array<{ table: unknown; values: Record<string, unknown> }>,
   activeEstimate: null as Record<string, any> | null,
   quoteEvents: [] as Array<{ id: number }>,
+  objectMetadata: { size: 512, contentType: "application/pdf" } as Record<string, any>,
 }));
 
 vi.mock("@workspace/db", () => {
@@ -174,6 +177,24 @@ vi.mock("./guards.js", () => ({
   getRequestUserId: () => "test-user",
 }));
 
+vi.mock("../lib/objectStorage.js", () => ({
+  ObjectNotFoundError: class ObjectNotFoundError extends Error {},
+  ObjectStorageService: class {
+    async getObjectEntityUploadURLForSubPath() {
+      return {
+        uploadURL: "https://upload.test/property-document",
+        objectPath: "/objects/property-reference-documents/test-document",
+      };
+    }
+    async getObjectEntityFile() {
+      return {
+        getMetadata: async () => [h.objectMetadata],
+        createReadStream: () => Readable.from(Buffer.from("development fixture")),
+      };
+    }
+  },
+}));
+
 import {
   clientsTable,
   estimatesTable,
@@ -223,7 +244,9 @@ beforeEach(() => {
     state: "KY",
     zip: "40000",
     notes: null,
+    referenceDocuments: [],
   });
+  h.objectMetadata = { size: 512, contentType: "application/pdf" };
   h.grants = [];
   h.selectedTables.length = 0;
   h.inserts.length = 0;
@@ -673,5 +696,124 @@ describe("Aerial Quote property permission routes", () => {
       servicePricingProfileVersionsTable,
       servicePricingProfileVersionsTable,
     );
+  });
+});
+
+describe("Aerial Quote property reference documents", () => {
+  it("reserves uploads before transfer, finalizes verified bytes, and supports rename and archive", async () => {
+    const reserved = await request(app)
+      .post("/aerial-quote/properties/101/reference-documents")
+      .send({
+        businessId: 11,
+        displayName: "Site plan",
+        fileName: "site-plan.pdf",
+        size: 512,
+        contentType: "application/pdf",
+        category: "site_plan",
+      });
+
+    expect(reserved.status).toBe(201);
+    expect(reserved.body.document).toMatchObject({
+      displayName: "Site plan",
+      category: "site_plan",
+      status: "uploading",
+      contentUrl: null,
+    });
+    expect(reserved.body.document.objectPath).toBeUndefined();
+    expect(h.property.referenceDocuments).toHaveLength(1);
+    expect(h.property.referenceDocuments[0].objectPath).toBe("/objects/property-reference-documents/test-document");
+    expectSelects(propertiesTable);
+
+    const completed = await request(app)
+      .post(`/aerial-quote/properties/101/reference-documents/${reserved.body.document.id}/complete`)
+      .send({ businessId: 11 });
+    expect(completed.status).toBe(200);
+    expect(completed.body.status).toBe("available");
+    expect(completed.body.contentUrl).toContain("/reference-documents/");
+    expect(completed.body.objectPath).toBeUndefined();
+    expectSelects(propertiesTable, propertiesTable);
+
+    const renamed = await request(app)
+      .patch(`/aerial-quote/properties/101/reference-documents/${reserved.body.document.id}`)
+      .send({ businessId: 11, displayName: "Updated site plan" });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.displayName).toBe("Updated site plan");
+    expectSelects(propertiesTable);
+
+    const archived = await request(app)
+      .patch(`/aerial-quote/properties/101/reference-documents/${reserved.body.document.id}`)
+      .send({ businessId: 11, archive: true });
+    expect(archived.status).toBe(200);
+    expect(archived.body.status).toBe("archived");
+    expect(archived.body.archivedAt).toBeTruthy();
+    expect(archived.body.contentUrl).toBeNull();
+    expect(h.property.referenceDocuments).toHaveLength(1);
+    expectSelects(propertiesTable);
+  });
+
+  it("keeps property document metadata hidden from ordinary property and prospect responses", async () => {
+    h.property.referenceDocuments = [{
+      id: "doc-private",
+      displayName: "Plan",
+      originalFileName: "plan.pdf",
+      contentType: "application/pdf",
+      size: 512,
+      category: "site_plan",
+      objectPath: "/objects/property-reference-documents/private",
+      status: "available",
+      uploadedBy: "test-user",
+      createdAt: "2026-11-19T12:00:00.000Z",
+      updatedAt: "2026-11-19T12:00:00.000Z",
+      archivedAt: null,
+    }];
+    const response = await request(app).get("/aerial-quote/properties?businessId=11");
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(response.body)).not.toContain("objectPath");
+    expect(JSON.stringify(response.body)).not.toContain("/objects/property-reference-documents");
+    expectSelects(propertyBusinessAccessTable, propertiesTable);
+  });
+
+  it("blocks access to documents from a business without a property view grant", async () => {
+    const response = await request(app)
+      .get("/aerial-quote/properties/101/reference-documents")
+      .query({ businessId: 22 });
+    expect(response.status).toBe(404);
+    expectSelects(propertiesTable, propertyBusinessAccessTable);
+  });
+
+  it("rejects unsupported file types and mismatched upload content", async () => {
+    const unsupported = await request(app)
+      .post("/aerial-quote/properties/101/reference-documents")
+      .send({
+        businessId: 11,
+        displayName: "Archive",
+        fileName: "archive.zip",
+        size: 512,
+        contentType: "application/zip",
+        category: "other",
+      });
+    expect(unsupported.status).toBe(400);
+    expect(h.property.referenceDocuments).toHaveLength(0);
+
+    const reserved = await request(app)
+      .post("/aerial-quote/properties/101/reference-documents")
+      .send({
+        businessId: 11,
+        displayName: "Plan",
+        fileName: "plan.pdf",
+        size: 512,
+        contentType: "application/pdf",
+        category: "site_plan",
+      });
+    expect(reserved.status).toBe(201);
+    expectSelects(propertiesTable);
+
+    h.objectMetadata = { size: 512, contentType: "image/png" };
+    const complete = await request(app)
+      .post(`/aerial-quote/properties/101/reference-documents/${reserved.body.document.id}/complete`)
+      .send({ businessId: 11 });
+    expect(complete.status).toBe(409);
+    expect(h.property.referenceDocuments[0].status).toBe("uploading");
+    expectSelects(propertiesTable);
   });
 });

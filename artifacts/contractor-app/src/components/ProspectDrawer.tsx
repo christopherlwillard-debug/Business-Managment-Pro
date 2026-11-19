@@ -16,6 +16,8 @@ import {
   type ProspectPropertyType,
 } from "@workspace/api-client-react";
 import { useGoogleAuth } from "@/contexts/GoogleAuth";
+import { useBusiness } from "@/contexts/BusinessContext";
+import { PropertyReferenceDocuments } from "@/components/PropertyReferenceDocuments";
 import { sendViaGmail, buildDepositEmailHtml } from "@/lib/gmailSend";
 import {
   Sheet,
@@ -259,6 +261,7 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
   const updateVisitMutation = useUpdateProspectServiceVisit();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { activeBusiness } = useBusiness();
   const [, setLocation] = useLocation();
   const detailQuery = useGetProspect(open && prospect ? prospect.id : null);
   const { data: settings } = useGetSettings();
@@ -294,6 +297,7 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
   const [depositMode, setDepositMode] = useState<"flat" | "percent">("percent");
   const [isGeneratingDeposit, setIsGeneratingDeposit] = useState(false);
   const [newDepositUrl, setNewDepositUrl] = useState<string | null>(null);
+  const [referencePropertyId, setReferencePropertyId] = useState<number | null>(null);
 
   const [showServicePanel, setShowServicePanel] = useState(false);
   const [serviceDateStr, setServiceDateStr] = useState(new Date().toISOString().slice(0, 10));
@@ -1089,7 +1093,26 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
                         <p className="truncate font-medium">{property.label}</p>
                         <p className="text-xs text-muted-foreground">{[property.street, property.city, property.state, property.zip].filter(Boolean).join(", ")}</p>
                       </div>
-                      <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}`)} className="text-xs font-medium text-primary underline">Quote this property</button>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setReferencePropertyId(current => current === property.id ? null : property.id)}
+                          className="text-xs font-medium text-primary underline"
+                          aria-expanded={referencePropertyId === property.id}
+                        >
+                          {referencePropertyId === property.id ? "Hide property files" : "Property files"}
+                        </button>
+                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}`)} className="text-xs font-medium text-primary underline">Quote this property</button>
+                      </div>
+                      {referencePropertyId === property.id && (
+                        <div className="basis-full pt-2">
+                          <PropertyReferenceDocuments
+                            propertyId={property.id}
+                            businessId={property.businessId ?? activeBusiness?.id ?? null}
+                            canManage={activeBusiness?.id != null}
+                          />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
