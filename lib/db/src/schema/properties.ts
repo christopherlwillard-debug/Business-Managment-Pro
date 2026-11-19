@@ -26,6 +26,7 @@ export const propertiesTable = pgTable("properties", {
   businessId: integer("business_id").notNull().references(() => businessesTable.id, { onDelete: "restrict" }),
   clientId: integer("client_id").references(() => clientsTable.id, { onDelete: "set null" }),
   prospectId: integer("prospect_id").references((): AnyPgColumn => prospectsTable.id, { onDelete: "set null" }),
+  propertyType: text("property_type"),
   label: text("label").notNull(),
   street: text("street"),
   city: text("city"),

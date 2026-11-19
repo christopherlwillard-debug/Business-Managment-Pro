@@ -2,12 +2,12 @@
 
 **Status:** Approved development implementation; production explicitly excluded
 **Prepared:** 2026-11-19
-**Scope:** Implementation and verification sequence for `property-measurement-takeoff-architecture.md`. No schema/table, map provider, subscription, or production changes are authorized.
+**Scope:** Implementation and verification sequence for `property-measurement-takeoff-architecture.md`. One nullable `property_type` column on the existing `properties` table is approved and applied to Development. No new tables, map providers, subscriptions, or production changes are included.
 
 ## Guardrails for every phase
 
 - Extend the existing `properties`, `property_measurement_revisions`, Aerial Quote, pricing-profile, `estimates`, and quote-event systems. Do not create a second property, measurement, pricing, estimate, or quote subsystem.
-- Do not add or alter a database table until its exact need and alternatives are documented and approved under the BuildPro Architecture Constitution.
+- Do not add a database table. The existing `properties` row has one nullable `property_type` field; legacy rows remain unset, with no guessed backfill.
 - Keep every prior measurement revision immutable and every historical estimate/quote snapshot unchanged.
 - Keep geometry and price calculations server-authoritative. Client calculations are display previews only.
 - Preserve business isolation, property access grants, prospect conversion history, private draft boundaries, Quote Center, customer-decision semantics, and explicit work authorization.
@@ -23,7 +23,7 @@
 3. Keep manual/on-site numeric measurements available when imagery is unverified or unavailable. Failed imagery remains blank, does not trigger an automatic fallback, and blocks map-geometry saving.
 4. Reuse the existing measurement JSONB and `properties.reference_documents` manifest. No new table or document system.
 
-**Exit criteria:** The user approved this source gate, existing data model, and development-only scope. No provider or database schema change is included.
+**Exit criteria:** The user approved this source gate, existing data model, and development-only scope. No provider, measurement-table, or document-table change is included.
 
 ## Phase 1 — Property and measurement contract (implemented)
 
@@ -49,17 +49,17 @@
 
 **Testing:** Owner and valid property-grant access; unrelated business denial; direct object-path guessing denial; unsupported/oversized file rejection; conversion preserves one association; removed/archive records do not leave exposed blobs.
 
-## Phase 3 — Reusable property workspace and layers (implemented; visual validation pending)
+## Phase 3 — Shared property workspace and layers (implementation complete; verification in progress)
 
 **Purpose:** Make the property inventory accessible from Client and Prospect Profiles and Aerial Quote.
 
-1. Add a saved measurement map/inventory preview to existing Client and Prospect property sections.
+1. Add one shared `/properties/:propertyId` workspace and open it from both Client and Prospect property records.
 2. Show address, last-measured revision, boundary area/perimeter, features, category totals, revision history, existing property documents, and property-specific quote history where available.
 3. Separate the boundary from billable service features; provide category visibility, feature selection, vertex editing, and non-destructive removal into the next revision.
 4. Support multiple same-category areas, named linear features, and editable custom categories.
-5. Keep the map responsive; on mobile the toolbar wraps, the map remains first, and the inventory stays in the scrollable page.
+5. Keep the map responsive; on mobile the toolbar wraps, the map remains first, the inventory stays in the scrollable page, and unsaved edits prompt before discard or navigation.
 
-**Testing:** Multiple properties, empty/loading/error states, desktop/mobile layout, touch targets, category visibility, and boundary/service separation. Signed-in visual validation is pending because the preview capture was unauthenticated.
+**Testing:** Multiple properties, empty/loading/error states, desktop/mobile layout, touch targets, category visibility, boundary/service separation, and unsaved-edit protection. Signed-in visual validation remains in progress.
 
 ## Phase 4 — Revision-safe measurement and quote integration (implemented)
 
@@ -89,7 +89,7 @@
 Phase 0: approved rights + existing-system decision
   └─ Phase 1: revision data contract + server geometry (implemented)
        ├─ Phase 2: existing property reference documents (already implemented)
-       ├─ Phase 3: profile workspace + map layers (implemented)
+        ├─ Phase 3: shared property workspace + map layers (implemented)
        └─ Phase 4: quote/revision integration (implemented)
             └─ Phase 5: typechecks, tests, and desktop/mobile verification
 ```

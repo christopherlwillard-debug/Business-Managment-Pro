@@ -244,6 +244,7 @@ beforeEach(() => {
     state: "KY",
     zip: "40000",
     notes: null,
+    propertyType: null,
     referenceDocuments: [],
   });
   h.objectMetadata = { size: 512, contentType: "application/pdf" };
@@ -387,7 +388,27 @@ describe("Aerial Quote property permission routes", () => {
       table: propertiesTable,
       values: { clientId: 501, label: "Updated Property", street: "200 Updated Road" },
     });
+    expect(h.updates[0]?.values).not.toHaveProperty("propertyType");
     expectSelects(propertiesTable, clientsTable);
+  });
+
+  it("saves an explicit property type without changing legacy untyped records implicitly", async () => {
+    const response = await request(app)
+      .put("/aerial-quote/properties/101")
+      .send({
+        businessId: 11,
+        clientId: null,
+        label: "Commercial Site",
+        propertyType: "  Commercial  ",
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.propertyType).toBe("Commercial");
+    expect(h.updates[0]).toMatchObject({
+      table: propertiesTable,
+      values: { propertyType: "Commercial" },
+    });
+    expectSelects(propertiesTable);
   });
 
   it("allows a shared division to edit only with an active manage grant", async () => {

@@ -4025,11 +4025,17 @@ export const ListAerialQuotePropertiesQueryParams = zod.object({
   prospectId: zod.coerce.number().optional(),
 });
 
+export const listAerialQuotePropertiesResponsePropertyTypeMax = 80;
+
 export const ListAerialQuotePropertiesResponseItem = zod.object({
   id: zod.number(),
   businessId: zod.number(),
   clientId: zod.number().nullish(),
   prospectId: zod.number().nullish(),
+  propertyType: zod
+    .string()
+    .max(listAerialQuotePropertiesResponsePropertyTypeMax)
+    .nullish(),
   label: zod.string(),
   street: zod.string().nullish(),
   city: zod.string().nullish(),
@@ -4049,12 +4055,18 @@ export const ListAerialQuotePropertiesResponse = zod.array(
 /**
  * @summary Create a property for manual measurements
  */
+export const createAerialQuotePropertyBodyPropertyTypeMax = 80;
+
 export const createAerialQuotePropertyBodyLabelMax = 160;
 
 export const CreateAerialQuotePropertyBody = zod.object({
   businessId: zod.number().optional(),
   clientId: zod.number().nullish(),
   prospectId: zod.number().nullish(),
+  propertyType: zod
+    .string()
+    .max(createAerialQuotePropertyBodyPropertyTypeMax)
+    .nullish(),
   label: zod.string().min(1).max(createAerialQuotePropertyBodyLabelMax),
   street: zod.string().nullish(),
   city: zod.string().nullish(),
@@ -4070,12 +4082,18 @@ export const UpdateAerialQuotePropertyParams = zod.object({
   propertyId: zod.coerce.number(),
 });
 
+export const updateAerialQuotePropertyBodyPropertyTypeMax = 80;
+
 export const updateAerialQuotePropertyBodyLabelMax = 160;
 
 export const UpdateAerialQuotePropertyBody = zod.object({
   businessId: zod.number().optional(),
   clientId: zod.number().nullish(),
   prospectId: zod.number().nullish(),
+  propertyType: zod
+    .string()
+    .max(updateAerialQuotePropertyBodyPropertyTypeMax)
+    .nullish(),
   label: zod.string().min(1).max(updateAerialQuotePropertyBodyLabelMax),
   street: zod.string().nullish(),
   city: zod.string().nullish(),
@@ -4084,11 +4102,17 @@ export const UpdateAerialQuotePropertyBody = zod.object({
   notes: zod.string().nullish(),
 });
 
+export const updateAerialQuotePropertyResponsePropertyTypeMax = 80;
+
 export const UpdateAerialQuotePropertyResponse = zod.object({
   id: zod.number(),
   businessId: zod.number(),
   clientId: zod.number().nullish(),
   prospectId: zod.number().nullish(),
+  propertyType: zod
+    .string()
+    .max(updateAerialQuotePropertyResponsePropertyTypeMax)
+    .nullish(),
   label: zod.string(),
   street: zod.string().nullish(),
   city: zod.string().nullish(),

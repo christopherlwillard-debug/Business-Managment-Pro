@@ -1,8 +1,8 @@
 # BuildPro — Property Measurement & Takeoff Architecture
 
-**Status:** Approved implementation design; development work in progress (production excluded)
+**Status:** Approved implementation; shared Property Workspace in development verification (production excluded)
 **Prepared:** 2026-11-19
-**Scope:** Repository-verified review of the existing CRM, property, measurement, Aerial Quote, estimate, file-storage, and map paths. No database or production access was used.
+**Scope:** Repository-verified review of the existing CRM, property, measurement, Aerial Quote, estimate, file-storage, and map paths. The architecture audit used source code only; the approved implementation later applied one nullable field to the Development database. Production remains untouched.
 
 ## 1. Executive summary
 
@@ -22,7 +22,7 @@ No map provider, endpoint, credential, or subscription was changed. Official sou
 
 | Concept | Current source | Verified behavior and limitation |
 |---|---|---|
-| Property | `properties` | Business-owned row with optional `client_id` and `prospect_id`, label, postal address, notes, timestamps. It has no dedicated boundary or coordinate columns. `properties.ts:9-24`. |
+| Property | `properties` | Business-owned row with optional `client_id` and `prospect_id`, nullable `property_type`, label, postal address, notes, timestamps, and the existing reference-document manifest. It has no dedicated boundary or coordinate columns. `properties.ts`. |
 | Saved measurement history | `property_measurement_revisions` | One property reference, positive sequential revision, source (`manual` or `on_site`), JSONB `entries`, notes, author and timestamp. Unique by property/revision. `property-measurement-revisions.ts:7-21`. |
 | Measurement entry contract | `MeasurementEntry` and generated API Zod contract | Backward-compatible JSONB entries carry optional feature ID/role, Polygon or LineString geometry, color, geometry method, measurement date, exact imagery provenance/resolution/date status, reference-document ID, and perimeter quantity/unit. Legacy numeric entries remain readable and unchanged. |
 | Pricing | `service_pricing_profile_versions` | Business/service/version keyed rules; each version is retained. `service-pricing-profile-versions.ts:6-19`. |
@@ -207,7 +207,7 @@ Client or Prospect Profile
        └─ Multiple properties, each with independent revisions and quotes
 ```
 
-The profile list reuses existing property queries. Opening a property does not create another property row. Prospect conversion keeps the same property, document manifest, revisions, and quote history under the converted client.
+Both Client and Prospect Profiles open the same `/properties/:propertyId` workspace. Opening a property does not create another property row. Prospect conversion keeps the same property, document manifest, revisions, and quote history under the converted client. The workspace uses the property access returned by existing APIs for reads and preserves the existing owner-only write gate on the Aerial Quote routes; this implementation does not broaden route-level write access.
 
 ### 4.2 Aerial Quote
 
@@ -243,7 +243,7 @@ Each selected profile version is calculated server-side in `buildWorkInProgressV
 
 ### 4.4 Mobile concept
 
-Use a single-column property page with a compact identity/header, clear Measure/Quote/History actions, a responsive map, wrapped touch-sized drawing controls, and a measurement inventory beneath the map. Category visibility remains available without removing measurements; named feature rows support selection and editing, with manual/on-site entry as an alternative. The current mobile layout uses a scrollable inventory rather than a separate bottom sheet.
+Use a single-column property page with a compact identity/header, clear Measure/Quote/History actions, a responsive map, wrapped touch-sized drawing controls, and a measurement inventory beneath the map. Category visibility remains available without removing measurements; named feature rows support selection, editing, and removal into a new revision, with manual/on-site entry as an alternative. Unsaved changes prompt before a discard or route change. The mobile layout uses a scrollable inventory rather than a separate bottom sheet.
 
 ## 5. Schema and API contract
 
@@ -253,15 +253,19 @@ Reuse `properties` and append-only `property_measurement_revisions`. The existin
 
 **No new table is justified for geometry or measurement layers.** Consider normalization only if observed volume, query needs, or revision size makes the existing revision snapshot unsuitable; demonstrate that with measured evidence and a separate architecture review.
 
-### 5.2 Property reference documents — implementation decision
+### 5.2 Property type — additive property detail
+
+The workspace needs a property-level type, which is distinct from the prospect's current general property classification when a prospect has multiple properties. Add nullable `properties.property_type` to the existing property row and expose it through the existing property API. Existing rows remain `NULL`; no type is guessed or backfilled. This is the only new column for the workspace and does not create a property or classification subsystem. It was applied to Development only.
+
+### 5.3 Property reference documents — implementation decision
 
 Use an additive `properties.reference_documents` JSONB manifest for document metadata and the existing private Object Storage service for file bytes. No document table or general-purpose document system is needed: each file belongs to one property, the current workflow needs property-scoped listing and lifecycle actions, and there is no independent cross-property document query requirement. The manifest is additive and keeps the property as the durable record through prospect conversion.
 
 The manifest stores opaque object paths only on the server. Public API responses omit those paths and return a property-scoped content URL. Every list and content read rechecks the active business and existing property `view` permission; upload, rename, and archive require the existing `manage` permission. Upload bytes go directly to the private signed URL, then the API verifies stored size and MIME metadata before marking the record available. Archived metadata and bytes are retained. Documents are reference materials only: a site plan, sketch, or photo is not treated as geospatially accurate or as a verified measurement source.
 
-The rejected alternative was a new property-document table. It would add schema and lifecycle surface without a demonstrated query or relationship need. Blob bytes remain outside PostgreSQL. The existing property manifest was implemented in development under migration `0094_property_reference_documents.sql`; this takeoff change adds no schema migration or production changes.
+The rejected alternative was a new property-document table. It would add schema and lifecycle surface without a demonstrated query or relationship need. Blob bytes remain outside PostgreSQL. The existing property manifest was implemented in development under migration `0094_property_reference_documents.sql`; the workspace adds no document table or production changes.
 
-### 5.3 API extension boundaries
+### 5.4 API extension boundaries
 
 - Extend `GET/POST /api/aerial-quote/properties/:propertyId/measurement-revisions` to read and append validated structured geometry; never update prior revisions.
 - Reuse the existing property list/detail/update and access-grant endpoints. Profile routes should call the same property access helpers rather than reimplement ownership.
@@ -273,7 +277,7 @@ The rejected alternative was a new property-document table. It would add schema 
 ## 6. Security, business scope, and integrity
 
 - All property search, revision reads/writes, pricing, WIP, and estimate operations must use the explicit active business and existing same-legal-business property grants. `All Businesses` is not mutation scope.
-- Require `view` for inventory/revision reads, `measure` for creating revisions, `estimate` for quote calculation/creation, and `manage` for property details/document lifecycle, consistent with current access helpers.
+- Use existing property access checks for reads and retain the current owner-only write gate applied to Aerial Quote routes. The workspace does not alter or expand role assignments.
 - Revalidate the property, selected revision, business, client/prospect association, and every pricing-profile version server-side at save/calculate/complete time.
 - Documents remain private. A file path from the browser must never authorize a fetch; resolve it from the approved property association and check permissions on every read.
 - Store the approved source ID and measurement date with map-derived features. The API rechecks source/state/coverage and recalculates geometry quantities. Unsupported and unknown imagery layers remain view-only; manual/on-site measurements remain available.
@@ -284,12 +288,11 @@ The rejected alternative was a new property-document table. It would add schema 
 
 1. Additional sources (including Illinois imagery, Esri imagery, and OSM-derived outlines) require a separate rights/coverage review before geometry saving.
 2. Current geometry supports one Polygon exterior ring or one LineString per feature; holes and multipolygons are not yet supported.
-3. Browser visual validation against authenticated real property records is still required; the preview capture without a signed-in session cannot establish the signed-in map display.
-4. Mobile vertex editing currently uses touch-draggable points; a non-drag editing alternative remains a usability follow-up.
+3. Mobile vertex editing currently uses touch-draggable points; a non-drag editing alternative remains a usability follow-up.
 
 ## 8. Evidence index
 
-- Property schema: `lib/db/src/schema/properties.ts:9-24`
+- Property schema and nullable property type: `lib/db/src/schema/properties.ts`
 - Revision schema: `lib/db/src/schema/property-measurement-revisions.ts:7-21`
 - Pricing-profile schema: `lib/db/src/schema/service-pricing-profile-versions.ts:6-19`
 - Estimate schema: `lib/db/src/schema/estimates.ts:10-42`

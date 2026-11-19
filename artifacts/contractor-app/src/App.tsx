@@ -30,6 +30,7 @@ const Assets = lazy(() => import("./pages/Assets"));
 const SubcontractorPortal = lazy(() => import("./pages/SubcontractorPortal"));
 const SubLogin = lazy(() => import("./pages/SubLogin"));
 const AerialQuote = lazy(() => import("./pages/AerialQuote"));
+const PropertyWorkspace = lazy(() => import("./pages/PropertyWorkspace"));
 const Pay = lazy(() => import("./pages/Pay"));
 const QuickCharge = lazy(() => import("./pages/QuickCharge"));
 const SquareTransactions = lazy(() => import("./pages/SquareTransactions"));
@@ -304,6 +305,7 @@ function AdminApp() {
           <Route path="/aerial-quote">
             <PermissionGuard ownerOnly><AerialQuote /></PermissionGuard>
           </Route>
+          <Route path="/properties/:propertyId" component={PropertyWorkspace} />
           <Route path="/quick-charge">
             <PermissionGuard ownerOnly><QuickCharge /></PermissionGuard>
           </Route>

@@ -10,6 +10,8 @@ export interface PropertyInput {
   businessId?: number;
   clientId?: number | null;
   prospectId?: number | null;
+  /** @maxLength 80 */
+  propertyType?: string | null;
   /**
    * @minLength 1
    * @maxLength 160

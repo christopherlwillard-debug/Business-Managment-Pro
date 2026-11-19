@@ -1131,8 +1131,7 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
                         >
                           {workspacePropertyId === property.id ? "Hide measurements" : "Measurements"}
                         </button>
-                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}&start=measure`)} className="text-xs font-medium text-primary underline">Measure property</button>
-                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}&start=quote`)} className="text-xs font-medium text-primary underline">Build quote</button>
+                        <button type="button" data-testid={`button-open-property-workspace-${property.id}`} onClick={() => setLocation(`/properties/${property.id}`)} className="text-xs font-medium text-primary underline">Open property workspace</button>
                       </div>
                       {workspacePropertyId === property.id && (
                         <div className="basis-full pt-3">

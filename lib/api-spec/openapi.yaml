@@ -5215,6 +5215,7 @@ components:
         businessId: { type: integer }
         clientId: { type: integer, nullable: true }
         prospectId: { type: integer, nullable: true }
+        propertyType: { type: string, nullable: true, maxLength: 80 }
         label: { type: string }
         street: { type: string, nullable: true }
         city: { type: string, nullable: true }
@@ -5285,6 +5286,7 @@ components:
         businessId: { type: integer }
         clientId: { type: integer, nullable: true }
         prospectId: { type: integer, nullable: true }
+        propertyType: { type: string, nullable: true, maxLength: 80 }
         label: { type: string, minLength: 1, maxLength: 160 }
         street: { type: string, nullable: true }
         city: { type: string, nullable: true }
@@ -5299,6 +5301,7 @@ components:
         businessId: { type: integer }
         clientId: { type: integer, nullable: true }
         prospectId: { type: integer, nullable: true }
+        propertyType: { type: string, nullable: true, maxLength: 80 }
         label: { type: string, minLength: 1, maxLength: 160 }
         street: { type: string, nullable: true }
         city: { type: string, nullable: true }

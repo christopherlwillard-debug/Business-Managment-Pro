@@ -519,19 +519,20 @@ Before implementing any financial, schema, or business logic feature — consult
 
 ---
 
-*Last updated: 2026-11-12*
+*Last updated: 2026-11-19*
 *To update this file, an architecture review must explicitly approve the change.*
 
 ## Aerial Quote / Property Measurements
 
 - **Tables:** `properties` (including `reference_documents` JSONB), `property_business_access`, `property_measurement_revisions`, `service_pricing_profile_versions`, and the property/calculation snapshot fields on `estimates`
 - **API:** `artifacts/api-server/src/routes/aerial-quote.ts` (property updates and document lifecycle require ownership or active `manage`; document reads and private content fetches recheck active business and property `view` permission; client links must resolve to the property's legal business; eligible unsent Aerial Quote drafts recalculate in place)
-- **UI:** Contractor App Aerial Quote page, Client Profile property view, and Prospect Profile property view
+- **UI:** Contractor App Aerial Quote page, shared `/properties/:propertyId` Property Workspace, Client Profile, and Prospect Profile
 - **Source of truth:** immutable measurement revisions and versioned, business-scoped service pricing profiles; saved estimates retain a private calculation snapshot and use the existing estimate/quote lifecycle. Work in Progress is stored in the existing `estimates` row and remains separate from customer-ready quote stages until explicitly prepared. Property reference metadata stays on the property; file bytes stay in private Object Storage. Archived documents remain retained, and documents are not verified measurement geometry. Eligible existing Aerial Quote drafts update in place only when no quote history or linked job exists.
-- **Property detail rule:** `properties` remains authoritative for label, address, notes, and client association. `view`, `measure`, and `estimate` grants do not authorize detail edits.
+- **Property detail rule:** `properties` remains authoritative for label, nullable `property_type`, address, notes, and client/prospect association. `view`, `measure`, and `estimate` grants do not authorize detail edits. Existing property types remain unset when unknown; no classification is inferred. The additive `property_type` column is approved for this workspace and was applied to Development only.
 - **Rule:** keep ADR-035 in force and do not use Google imagery. Manual/on-site numeric measurements remain available. Persisted map geometry is enabled only for the exact configured Kentucky Phase 3 layer or Indiana Current Imagery layer after server state, footprint/coverage, licensing, derived-measurement, and measurement-limit validation. A permission-checked server preflight runs before drawing, and completed outlines and saved revisions are checked again. Revision entries retain provider, source/layer ID, explicit capture-date status, available capture years and resolution, measurement date, geometry method, and eligibility. A failed layer stops drawing and saving and never silently falls back; every other unverified source is view-only. Uploaded-reference entries remain numeric and link an existing property document; they are not auto-georeferenced. Legacy numeric entries remain readable and are never silently converted. The property boundary is non-billable, and structured geometry stays in immutable revision entries. No provider, table, or subscription is added.
 
 *Aerial Quote registry entry reviewed: 2026-11-12; verified-source geometry and provenance gate reviewed: 2026-11-19*
 *Work-in-progress and multi-service estimate flow added: 2026-11-19; no map imagery or measurement licensing behavior changed.*
 *Property reference-document storage added: 2026-11-19; see ADR-039.*
 *Source resolution, explicit unknown dates, method links, and draw preflight added: 2026-11-19; see ADR-040.*
+*Shared property workspace linked from Client and Prospect Profiles; nullable property type added to the existing property record: 2026-11-19.*

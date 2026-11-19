@@ -271,6 +271,7 @@ router.post("/properties", async (req, res): Promise<void> => {
     businessId: owner.business.id,
     clientId: parsed.data.clientId ?? prospect?.clientId ?? null,
     prospectId: parsed.data.prospectId ?? null,
+    propertyType: parsed.data.propertyType?.trim() || null,
     label: parsed.data.label.trim(),
     street: parsed.data.street?.trim() || null,
     city: parsed.data.city?.trim() || null,
@@ -324,6 +325,9 @@ router.put("/properties/:propertyId", async (req, res): Promise<void> => {
   const [updated] = await db.update(propertiesTable).set({
     clientId: parsed.data.clientId ?? null,
     prospectId: parsed.data.prospectId ?? null,
+    ...(parsed.data.propertyType !== undefined
+      ? { propertyType: parsed.data.propertyType?.trim() || null }
+      : {}),
     label: parsed.data.label.trim(),
     street: parsed.data.street?.trim() || null,
     city: parsed.data.city?.trim() || null,

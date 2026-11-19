@@ -223,17 +223,11 @@ export function ClientPropertiesTab({
                 <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-2">
                   <button
                     type="button"
-                    onClick={() => setLocation(`/aerial-quote?propertyId=${property.id}`)}
+                    data-testid={`button-open-property-workspace-${property.id}`}
+                    onClick={() => setLocation(`/properties/${property.id}`)}
                     className="min-h-10 rounded-lg border border-primary/30 px-3 text-xs font-semibold text-primary hover:bg-primary/5"
                   >
-                    Measure property
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLocation(`/aerial-quote?propertyId=${property.id}&start=quote`)}
-                    className="min-h-10 rounded-lg border border-primary/30 px-3 text-xs font-semibold text-primary hover:bg-primary/5"
-                  >
-                    Build quote
+                    Open property workspace
                   </button>
                   {onCreateJob && (
                     <button

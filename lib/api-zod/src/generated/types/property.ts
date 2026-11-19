@@ -12,6 +12,8 @@ export interface Property {
   businessId: number;
   clientId?: number | null;
   prospectId?: number | null;
+  /** @maxLength 80 */
+  propertyType?: string | null;
   label: string;
   street?: string | null;
   city?: string | null;
