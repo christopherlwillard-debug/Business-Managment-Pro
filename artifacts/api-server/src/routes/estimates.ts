@@ -262,6 +262,9 @@ router.get("/:id/pdf", async (req, res) => {
       .leftJoin(clientsTable, eq(estimatesTable.clientId, clientsTable.id))
       .where(eq(estimatesTable.id, id));
     if (!estimate) return res.status(404).json({ error: "Estimate not found" });
+    if (estimate.template === "Aerial Quote Work in Progress") {
+      return res.status(409).json({ error: "Work in Progress drafts are private and cannot be downloaded as customer quotes." });
+    }
 
     const business = estimate.businessId
       ? (await db.select().from(businessesTable).where(eq(businessesTable.id, estimate.businessId)))[0]
@@ -352,8 +355,12 @@ router.put("/:id", async (req, res) => {
       jobId: estimatesTable.jobId,
       workAddress: estimatesTable.workAddress,
       customerNotes: estimatesTable.customerNotes,
+      template: estimatesTable.template,
     }).from(estimatesTable).where(eq(estimatesTable.id, id));
     if (!currentEstimate) return res.status(404).json({ error: "Estimate not found" });
+    if (currentEstimate.template === "Aerial Quote Work in Progress") {
+      return res.status(409).json({ error: "Rename or prepare this Work in Progress draft in Aerial Quote." });
+    }
 
     const requestedOwner = await resolveMutationBusiness(req);
     if (!requestedOwner.ok) return res.status(400).json({ error: requestedOwner.error });

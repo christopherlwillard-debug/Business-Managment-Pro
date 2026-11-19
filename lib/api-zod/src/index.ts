@@ -13,6 +13,8 @@ export type {
   RevokePropertyBusinessAccessParams,
   DecideContractWorkOrderParams,
   ListContractClientWorkTypesParams,
+  GetAerialQuoteWorkInProgressParams,
+  CompleteAerialQuoteWorkInProgressParams,
 } from "./generated/types";
 export {
   PortalCheckSessionBody,

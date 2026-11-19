@@ -43,6 +43,17 @@ function quoteEvents(now: Date, extras: Array<Record<string, unknown>> = []) {
 }
 
 describe("buildEstimateQuoteCenter", () => {
+  it("keeps unfinished Aerial Quote work out of customer quote stages and totals", () => {
+    const result = buildEstimateQuoteCenter([{
+      ...baseEstimate,
+      template: "Aerial Quote Work in Progress",
+      total: "2500.00",
+    } as never], [], new Date("2026-11-11T12:00:00Z"));
+    expect(result.items).toEqual([]);
+    expect(result.summary.totalQuotes).toBe(0);
+    expect(result.summary.potentialValue).toBe(0);
+  });
+
   it("keeps online acceptance separate from authorization and uses frozen revision value", () => {
     const now = new Date("2026-11-11T12:00:00Z");
     const result = buildEstimateQuoteCenter(

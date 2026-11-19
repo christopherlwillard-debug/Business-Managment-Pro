@@ -64,6 +64,7 @@ const h = vi.hoisted(() => ({
   selectedTables: [] as unknown[],
   inserts: [] as unknown[],
   updates: [] as Array<{ table: unknown; values: Record<string, unknown> }>,
+  activeEstimate: null as Record<string, any> | null,
 }));
 
 vi.mock("@workspace/db", () => {
@@ -76,6 +77,7 @@ vi.mock("@workspace/db", () => {
     }
     if (table === h.tables.revisions) return [h.revision];
     if (table === h.tables.pricingProfiles) return [h.pricingProfile];
+    if (table === h.tables.estimates) return h.activeEstimate ? [h.activeEstimate] : [];
     return [];
   };
   const db = {
@@ -99,12 +101,19 @@ vi.mock("@workspace/db", () => {
     insert: (table: unknown) => ({
       values: (values: unknown) => {
         h.inserts.push({ table, values });
-        return {
-          returning: async () => [{
+        if (table === h.tables.estimates && (values as any).template === "Aerial Quote Work in Progress") {
+          h.activeEstimate = {
             id: 701,
             createdAt: new Date("2026-11-12T12:00:00.000Z"),
             ...(values as Record<string, unknown>),
-          }],
+          };
+        }
+        return {
+          returning: async () => [h.activeEstimate ?? {
+              id: 701,
+              createdAt: new Date("2026-11-12T12:00:00.000Z"),
+              ...(values as Record<string, unknown>),
+            }],
         };
       },
     }),
@@ -121,9 +130,10 @@ vi.mock("@workspace/db", () => {
               }
             }
             if (table === h.tables.properties) Object.assign(h.property, values);
+            if (table === h.tables.estimates && h.activeEstimate) Object.assign(h.activeEstimate, values);
             return query;
           },
-          returning: async () => [h.property],
+          returning: async () => [table === h.tables.estimates ? h.activeEstimate : h.property],
           then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) =>
             Promise.resolve(undefined).then(resolve, reject),
         };
@@ -171,6 +181,7 @@ import {
   propertyBusinessAccessTable,
   propertyMeasurementRevisionsTable,
   servicePricingProfileVersionsTable,
+  estimateQuoteEventsTable,
 } from "@workspace/db/schema";
 const { default: aerialQuoteRouter } = await import("./aerial-quote");
 
@@ -192,6 +203,8 @@ beforeEach(() => {
     access: propertyBusinessAccessTable,
     revisions: propertyMeasurementRevisionsTable,
     pricingProfiles: servicePricingProfileVersionsTable,
+    estimates: estimatesTable,
+    quoteEvents: estimateQuoteEventsTable,
   };
   h.businessId = 0;
   h.sameLegalBusiness = true;
@@ -213,6 +226,7 @@ beforeEach(() => {
   h.selectedTables.length = 0;
   h.inserts.length = 0;
   h.updates.length = 0;
+  h.activeEstimate = null;
 });
 
 afterEach(() => {
@@ -455,5 +469,74 @@ describe("Aerial Quote property permission routes", () => {
       values: { prospectId: 601, type: "estimate_linked", newValue: "Prospect snow quote" },
     });
     expectSelects(propertiesTable, propertyMeasurementRevisionsTable, servicePricingProfileVersionsTable, prospectsTable);
+  });
+
+  it("autosaves several services into one private estimate without inserting duplicates", async () => {
+    const draft = {
+      businessId: 11,
+      propertyId: 101,
+      prospectId: null,
+      clientId: null,
+      title: "Seasonal property service",
+      measurementRevisionId: 201,
+      measurementSource: "manual",
+      measurementEntries: h.revision.entries,
+      measurementNotes: null,
+      services: [
+        { serviceKey: "snow_removal", profileVersion: 1 },
+        { serviceKey: "landscaping", profileVersion: 1 },
+      ],
+      draftState: { measurementDirty: false },
+    };
+    const first = await request(app).post("/aerial-quote/work-in-progress").send(draft);
+    expect(first.status).toBe(201);
+    expect(first.body).toMatchObject({
+      id: 701,
+      template: "Aerial Quote Work in Progress",
+      status: "draft",
+      lineItems: expect.arrayContaining([
+        expect.objectContaining({ description: expect.stringContaining("snow removal") }),
+        expect.objectContaining({ description: expect.stringContaining("landscaping") }),
+      ]),
+      total: 200,
+    });
+    expect(h.inserts.filter((item: any) => item.table === estimatesTable)).toHaveLength(1);
+    expectSelects(propertiesTable, servicePricingProfileVersionsTable, servicePricingProfileVersionsTable);
+
+    const second = await request(app).post("/aerial-quote/work-in-progress").send({
+      ...draft,
+      estimateId: first.body.id,
+      title: "Seasonal property service — renamed",
+    });
+    expect(second.status).toBe(200);
+    expect(second.body.id).toBe(first.body.id);
+    expect(second.body.title).toBe("Seasonal property service — renamed");
+    expect(h.inserts.filter((item: any) => item.table === estimatesTable)).toHaveLength(1);
+    expect(h.updates.some(update => update.table === estimatesTable)).toBe(true);
+    expectSelects(
+      propertiesTable,
+      servicePricingProfileVersionsTable,
+      servicePricingProfileVersionsTable,
+      estimatesTable,
+      estimateQuoteEventsTable,
+    );
+
+    const completed = await request(app)
+      .post(`/aerial-quote/work-in-progress/${first.body.id}/complete`)
+      .query({ businessId: 11 });
+    expect(completed.status).toBe(200);
+    expect(completed.body).toMatchObject({
+      id: first.body.id,
+      template: "Aerial Quote",
+      status: "draft",
+      total: "200",
+    });
+    expectSelects(
+      estimatesTable,
+      propertyMeasurementRevisionsTable,
+      propertiesTable,
+      servicePricingProfileVersionsTable,
+      servicePricingProfileVersionsTable,
+    );
   });
 });

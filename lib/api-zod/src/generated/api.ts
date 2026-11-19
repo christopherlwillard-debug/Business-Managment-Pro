@@ -4353,6 +4353,183 @@ export const CreateAerialQuoteEstimateBody = zod
   );
 
 /**
+ * @summary Create or update a private Aerial Quote work-in-progress estimate
+ */
+export const saveAerialQuoteWorkInProgressBodyTitleMax = 180;
+
+export const SaveAerialQuoteWorkInProgressBody = zod.object({
+  businessId: zod.number().optional(),
+  estimateId: zod.number().nullish(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  title: zod.string().min(1).max(saveAerialQuoteWorkInProgressBodyTitleMax),
+  draftState: zod.record(zod.string(), zod.unknown()),
+  measurementRevisionId: zod.number().nullish(),
+  measurementSource: zod.enum(["manual", "on_site"]),
+  measurementEntries: zod.array(zod.record(zod.string(), zod.unknown())),
+  measurementNotes: zod.string().nullish(),
+  services: zod.array(
+    zod.object({
+      serviceKey: zod.enum([
+        "lawn_mowing",
+        "landscaping",
+        "parking_lot_cleaning",
+        "snow_removal",
+        "asphalt_sealing",
+        "property_maintenance",
+      ]),
+      profileVersion: zod.number(),
+    }),
+  ),
+});
+
+export const SaveAerialQuoteWorkInProgressResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  template: zod.string(),
+  status: zod.string(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  subtotal: zod.number(),
+  total: zod.number(),
+  lineItems: zod.array(
+    zod.object({
+      id: zod.number(),
+      category: zod.string(),
+      description: zod.string(),
+      quantity: zod.number(),
+      unit: zod.string().nullish(),
+      unitCost: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+  draftState: zod.record(zod.string(), zod.unknown()),
+  savedAt: zod.string(),
+});
+
+/**
+ * @summary List private Aerial Quote work-in-progress estimates
+ */
+export const ListAerialQuoteWorkInProgressQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+export const ListAerialQuoteWorkInProgressResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  template: zod.string(),
+  status: zod.string(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  subtotal: zod.number(),
+  total: zod.number(),
+  lineItems: zod.array(
+    zod.object({
+      id: zod.number(),
+      category: zod.string(),
+      description: zod.string(),
+      quantity: zod.number(),
+      unit: zod.string().nullish(),
+      unitCost: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+  draftState: zod.record(zod.string(), zod.unknown()),
+  savedAt: zod.string(),
+});
+export const ListAerialQuoteWorkInProgressResponse = zod.array(
+  ListAerialQuoteWorkInProgressResponseItem,
+);
+
+/**
+ * @summary Resume an Aerial Quote work-in-progress estimate
+ */
+export const GetAerialQuoteWorkInProgressParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetAerialQuoteWorkInProgressQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+export const GetAerialQuoteWorkInProgressResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  template: zod.string(),
+  status: zod.string(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  subtotal: zod.number(),
+  total: zod.number(),
+  lineItems: zod.array(
+    zod.object({
+      id: zod.number(),
+      category: zod.string(),
+      description: zod.string(),
+      quantity: zod.number(),
+      unit: zod.string().nullish(),
+      unitCost: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+  draftState: zod.record(zod.string(), zod.unknown()),
+  savedAt: zod.string(),
+});
+
+/**
+ * @summary Complete work-in-progress and prepare a standard estimate draft
+ */
+export const CompleteAerialQuoteWorkInProgressParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const CompleteAerialQuoteWorkInProgressQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+export const CompleteAerialQuoteWorkInProgressResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  clientId: zod.number().nullish(),
+  propertyId: zod.number().nullish(),
+  clientName: zod.string().nullish(),
+  template: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "won", "lost"]),
+  subtotal: zod.number(),
+  markupPercent: zod.number().nullish(),
+  contingencyPercent: zod.number().nullish(),
+  total: zod.number(),
+  jobType: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  workAddress: zod.string().nullish(),
+  customerNotes: zod.string().nullish(),
+  businessLine: zod.string().nullish(),
+  jobId: zod.number().nullish(),
+  depositPaidAt: zod.string().nullish(),
+  depositPaidAmount: zod.number().nullish(),
+  squarePaymentLinkUrl: zod.string().nullish(),
+  stripePaymentLinkUrl: zod.string().nullish(),
+  lineItems: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        category: zod.string(),
+        description: zod.string(),
+        quantity: zod.number(),
+        unit: zod.string().nullish(),
+        unitCost: zod.number(),
+        total: zod.number(),
+      }),
+    )
+    .optional(),
+  createdAt: zod.string(),
+});
+
+/**
  * @summary List estimates with quote workflow state
  */
 export const GetEstimateQuoteCenterQueryParams = zod.object({

@@ -11,10 +11,12 @@ import {
   propertyBusinessAccessTable,
   propertyMeasurementRevisionsTable,
   servicePricingProfileVersionsTable,
+  estimateQuoteEventsTable,
 } from "@workspace/db/schema";
 import {
   CalculateAerialQuoteServiceBody,
   CreateAerialQuoteEstimateBody,
+  SaveAerialQuoteWorkInProgressBody,
   CreateAerialQuotePricingProfileVersionBody,
   CreateAerialQuotePropertyBody,
   CreatePropertyMeasurementRevisionBody,
@@ -530,6 +532,246 @@ router.post("/estimates", async (req, res): Promise<void> => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Estimate creation failed";
     res.status(message.includes("not found") ? 404 : 400).json({ error: message });
+  }
+});
+
+const workInProgressTemplate = "Aerial Quote Work in Progress";
+
+function workInProgressResponse(estimate: any, draftState: Record<string, unknown>) {
+  return {
+    id: estimate.id,
+    title: estimate.title,
+    template: estimate.template,
+    status: estimate.status,
+    propertyId: estimate.propertyId ?? null,
+    prospectId: estimate.prospectId ?? null,
+    clientId: estimate.clientId ?? null,
+    subtotal: Number(estimate.subtotal ?? 0),
+    total: Number(estimate.total ?? 0),
+    lineItems: Array.isArray(estimate.lineItems) ? estimate.lineItems.map((line: any, index: number) => ({
+      ...line,
+      id: line.id ?? index + 1,
+      total: roundCurrency(Number(line.quantity ?? 0) * Number(line.unitCost ?? 0)),
+    })) : [],
+    draftState,
+    savedAt: (estimate.calculationSnapshot as any)?.savedAt
+      ?? (estimate.createdAt instanceof Date ? estimate.createdAt.toISOString() : String(estimate.createdAt)),
+  };
+}
+
+async function buildWorkInProgressValues(input: typeof SaveAerialQuoteWorkInProgressBody._type, businessId: number) {
+  let property: any = null;
+  if (input.propertyId != null) {
+    const result = await loadPropertyInScope(input.propertyId, businessId, "estimate");
+    if ("error" in result) throw new Error(result.error);
+    property = result.property;
+  }
+  const prospect = await validateProspect(input.prospectId, businessId);
+  if (input.prospectId != null && !prospect) throw new Error("Prospect is not owned by this legal business");
+  const linkedProspectId = input.prospectId ?? property?.prospectId ?? null;
+  const clientId = input.clientId ?? property?.clientId ?? prospect?.clientId ?? null;
+  if (!await validateClient(clientId, businessId)) throw new Error("Client is not owned by this legal business");
+  if (property?.prospectId && input.prospectId != null && input.prospectId !== property.prospectId) {
+    throw new Error("Property is linked to a different prospect");
+  }
+
+  const entries = input.measurementEntries as any[];
+  const entriesReady = entries.length > 0 && entries.every(entry =>
+    typeof entry.label === "string" && entry.label.trim()
+    && typeof entry.category === "string" && entry.category.trim()
+    && Number.isFinite(Number(entry.quantity)) && Number(entry.quantity) >= 0
+    && typeof entry.kind === "string" && typeof entry.unit === "string",
+  );
+  const serviceResults: Array<{ serviceKey: string; profileVersion: number; calculation: any }> = [];
+  if (entriesReady) {
+    for (const selection of input.services) {
+      const [profile] = await db.select().from(servicePricingProfileVersionsTable).where(and(
+        eq(servicePricingProfileVersionsTable.businessId, businessId),
+        eq(servicePricingProfileVersionsTable.serviceKey, selection.serviceKey),
+        eq(servicePricingProfileVersionsTable.version, selection.profileVersion),
+      )).limit(1);
+      if (!profile) throw new Error(`Pricing profile version not found for ${selection.serviceKey}`);
+      const calculation = calculateServiceEstimate({
+        serviceKey: selection.serviceKey,
+        profileVersion: selection.profileVersion,
+        rules: profile.rules,
+        entries,
+      });
+      serviceResults.push({ serviceKey: selection.serviceKey, profileVersion: selection.profileVersion, calculation });
+    }
+  }
+  const lineItems = serviceResults.flatMap(({ serviceKey, calculation }) =>
+    calculation.lineItems.map((line: any) => ({
+      ...line,
+      category: serviceKey,
+      description: `${serviceKey.replaceAll("_", " ")} — ${line.description}`,
+    })),
+  );
+  const totals = calculateEstimateTotals(lineItems, null, null);
+  const workAddress = property
+    ? [property.street, property.city, property.state, property.zip].filter(Boolean).join(", ") || null
+    : null;
+  return {
+    propertyId: property?.id ?? null,
+    prospectId: linkedProspectId,
+    clientId,
+    workAddress,
+    lineItems: lineItems.map((line: any, index: number) => ({ ...line, id: index + 1 })),
+    subtotal: totals.subtotal,
+    total: totals.total,
+    calculationSnapshot: {
+      kind: "aerial_quote_work_in_progress",
+      draft: input,
+      serviceCalculations: serviceResults,
+      savedAt: new Date().toISOString(),
+    },
+  };
+}
+
+router.get("/work-in-progress", async (req, res): Promise<void> => {
+  const business = await requestedBusiness(req);
+  if (!business) { res.status(400).json({ error: "A valid businessId is required" }); return; }
+  const drafts = await db.select().from(estimatesTable).where(and(
+    eq(estimatesTable.businessId, business.id),
+    eq(estimatesTable.template, workInProgressTemplate),
+    eq(estimatesTable.status, "draft"),
+  )).orderBy(desc(estimatesTable.createdAt));
+  res.json(drafts.map(estimate => {
+    const snapshot = estimate.calculationSnapshot as any;
+    return workInProgressResponse(estimate, snapshot?.draft ?? {});
+  }));
+});
+
+router.get("/work-in-progress/:id", async (req, res): Promise<void> => {
+  const business = await requestedBusiness(req);
+  const id = Number(req.params.id);
+  if (!business || !Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "A valid business and estimate are required" }); return;
+  }
+  const [estimate] = await db.select().from(estimatesTable).where(and(
+    eq(estimatesTable.id, id),
+    eq(estimatesTable.businessId, business.id),
+    eq(estimatesTable.template, workInProgressTemplate),
+    eq(estimatesTable.status, "draft"),
+  )).limit(1);
+  if (!estimate) { res.status(404).json({ error: "Work-in-progress estimate not found" }); return; }
+  const snapshot = estimate.calculationSnapshot as any;
+  res.json(workInProgressResponse(estimate, snapshot?.draft ?? {}));
+});
+
+router.post("/work-in-progress", async (req, res): Promise<void> => {
+  const parsed = SaveAerialQuoteWorkInProgressBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const owner = await resolveMutationBusiness(req);
+  if (!owner.ok) { res.status(400).json({ error: owner.error }); return; }
+  try {
+    const values = await buildWorkInProgressValues(parsed.data, owner.business.id);
+    let estimate: any;
+    if (parsed.data.estimateId != null) {
+      const [existing] = await db.select().from(estimatesTable).where(and(
+        eq(estimatesTable.id, parsed.data.estimateId),
+        eq(estimatesTable.businessId, owner.business.id),
+      )).limit(1);
+      if (!existing || existing.template !== workInProgressTemplate || existing.status !== "draft") {
+        res.status(409).json({ error: "This work-in-progress estimate is no longer editable." }); return;
+      }
+      const events = await db.select({ id: estimateQuoteEventsTable.id }).from(estimateQuoteEventsTable)
+        .where(eq(estimateQuoteEventsTable.estimateId, existing.id)).limit(1);
+      if (events.length) { res.status(409).json({ error: "This estimate has quote history and can no longer be edited here." }); return; }
+      [estimate] = await db.update(estimatesTable).set({
+        title: parsed.data.title.trim(),
+        ...values,
+        subtotal: String(values.subtotal),
+        total: String(values.total),
+        calculationSnapshot: values.calculationSnapshot,
+      }).where(and(
+        eq(estimatesTable.id, existing.id),
+        eq(estimatesTable.template, workInProgressTemplate),
+        eq(estimatesTable.status, "draft"),
+      )).returning();
+      if (!estimate) {
+        res.status(409).json({ error: "This work-in-progress estimate changed while it was being saved. Reload it before continuing." });
+        return;
+      }
+    } else {
+      [estimate] = await db.insert(estimatesTable).values({
+        title: parsed.data.title.trim(),
+        template: workInProgressTemplate,
+        status: "draft",
+        ...values,
+        subtotal: String(values.subtotal),
+        total: String(values.total),
+        businessId: owner.business.id,
+        businessLine: owner.business.slug,
+      }).returning();
+    }
+    res.status(parsed.data.estimateId == null ? 201 : 200)
+      .json(workInProgressResponse(estimate, parsed.data.draftState as Record<string, unknown>));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not save work in progress";
+    res.status(message.includes("not found") ? 404 : 409).json({ error: message });
+  }
+});
+
+router.post("/work-in-progress/:id/complete", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const owner = await resolveMutationBusiness(req);
+  if (!owner.ok || !Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: owner.ok ? "Invalid estimate ID" : owner.error }); return;
+  }
+  const [estimate] = await db.select().from(estimatesTable).where(and(
+    eq(estimatesTable.id, id),
+    eq(estimatesTable.businessId, owner.business.id),
+    eq(estimatesTable.template, workInProgressTemplate),
+    eq(estimatesTable.status, "draft"),
+  )).limit(1);
+  if (!estimate) { res.status(404).json({ error: "Work-in-progress estimate not found" }); return; }
+  const snapshot = estimate.calculationSnapshot as any;
+  const saved = snapshot?.draft;
+  if (!saved?.propertyId || !saved?.measurementRevisionId || !saved?.services?.length) {
+    res.status(409).json({ error: "Choose a property, save a measurement revision, and add at least one priced service." }); return;
+  }
+  const revision = await db.select().from(propertyMeasurementRevisionsTable).where(and(
+    eq(propertyMeasurementRevisionsTable.id, saved.measurementRevisionId),
+    eq(propertyMeasurementRevisionsTable.propertyId, saved.propertyId),
+  )).limit(1);
+  const normalizeEntries = (entries: any[]) => entries.map(entry => ({
+    label: entry.label,
+    category: entry.category,
+    kind: entry.kind,
+    quantity: Number(entry.quantity),
+    unit: entry.unit,
+    notes: entry.notes ?? null,
+  }));
+  if (!revision[0] || JSON.stringify(normalizeEntries(revision[0].entries as any[]))
+    !== JSON.stringify(normalizeEntries(saved.measurementEntries as any[]))) {
+    res.status(409).json({ error: "Save the current measurements as a new revision before preparing the quote." }); return;
+  }
+  try {
+    const values = await buildWorkInProgressValues(saved, owner.business.id);
+    const [completed] = await db.update(estimatesTable).set({
+      template: "Aerial Quote",
+      ...values,
+      subtotal: String(values.subtotal),
+      total: String(values.total),
+      calculationSnapshot: {
+        propertyId: saved.propertyId,
+        measurementRevisionId: saved.measurementRevisionId,
+        services: snapshot.serviceCalculations,
+      },
+    }).where(and(
+      eq(estimatesTable.id, id),
+      eq(estimatesTable.template, workInProgressTemplate),
+      eq(estimatesTable.status, "draft"),
+    )).returning();
+    if (!completed) {
+      res.status(409).json({ error: "This work-in-progress estimate changed while it was being prepared. Reload it before continuing." });
+      return;
+    }
+    res.json(completed);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not prepare this estimate";
+    res.status(message.includes("not found") ? 404 : 409).json({ error: message });
   }
 });
 

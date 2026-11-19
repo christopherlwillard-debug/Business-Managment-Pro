@@ -2178,6 +2178,87 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Estimate" }
 
+  /aerial-quote/work-in-progress:
+    post:
+      operationId: saveAerialQuoteWorkInProgress
+      tags: [estimates]
+      summary: Create or update a private Aerial Quote work-in-progress estimate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AerialQuoteWorkInProgressInput" }
+      responses:
+        "200":
+          description: Updated work-in-progress estimate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AerialQuoteWorkInProgress" }
+        "201":
+          description: Created work-in-progress estimate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AerialQuoteWorkInProgress" }
+        "409": { description: Estimate is no longer an editable work-in-progress }
+    get:
+      operationId: listAerialQuoteWorkInProgress
+      tags: [estimates]
+      summary: List private Aerial Quote work-in-progress estimates
+      parameters:
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Work-in-progress estimates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AerialQuoteWorkInProgress" }
+  /aerial-quote/work-in-progress/{id}:
+    get:
+      operationId: getAerialQuoteWorkInProgress
+      tags: [estimates]
+      summary: Resume an Aerial Quote work-in-progress estimate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Resumable work-in-progress estimate
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AerialQuoteWorkInProgress" }
+        "404": { description: Estimate not found }
+  /aerial-quote/work-in-progress/{id}/complete:
+    post:
+      operationId: completeAerialQuoteWorkInProgress
+      tags: [estimates]
+      summary: Complete work-in-progress and prepare a standard estimate draft
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Customer-ready estimate draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Estimate" }
+        "409": { description: Work-in-progress is not ready to complete }
   /estimates/quote-center:
     get:
       operationId: getEstimateQuoteCenter
@@ -5096,6 +5177,50 @@ components:
             notes: { type: string, nullable: true }
           required: [title]
 
+    AerialQuoteWorkInProgressInput:
+      type: object
+      additionalProperties: true
+      properties:
+        businessId: { type: integer }
+        estimateId: { type: integer, nullable: true }
+        propertyId: { type: integer, nullable: true }
+        prospectId: { type: integer, nullable: true }
+        clientId: { type: integer, nullable: true }
+        title: { type: string, minLength: 1, maxLength: 180 }
+        draftState: { $ref: "#/components/schemas/PricingRule" }
+        measurementRevisionId: { type: integer, nullable: true }
+        measurementSource: { type: string, enum: [manual, on_site] }
+        measurementEntries:
+          type: array
+          items: { $ref: "#/components/schemas/PricingRule" }
+        measurementNotes: { type: string, nullable: true }
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              serviceKey: { type: string, enum: [lawn_mowing, landscaping, parking_lot_cleaning, snow_removal, asphalt_sealing, property_maintenance] }
+              profileVersion: { type: integer }
+            required: [serviceKey, profileVersion]
+      required: [title, draftState, measurementSource, measurementEntries, services]
+    AerialQuoteWorkInProgress:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        template: { type: string }
+        status: { type: string }
+        propertyId: { type: integer, nullable: true }
+        prospectId: { type: integer, nullable: true }
+        clientId: { type: integer, nullable: true }
+        subtotal: { type: number }
+        total: { type: number }
+        lineItems:
+          type: array
+          items: { $ref: "#/components/schemas/EstimateLineItem" }
+        draftState: { $ref: "#/components/schemas/PricingRule" }
+        savedAt: { type: string }
+      required: [id, title, template, status, subtotal, total, lineItems, draftState, savedAt]
     CreateEstimateRequest:
       type: object
       additionalProperties: true

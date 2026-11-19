@@ -1836,6 +1836,66 @@ export type AerialQuoteEstimateInput = AerialQuoteCalculationInput & {
   notes?: string | null;
 };
 
+export type AerialQuoteWorkInProgressInputMeasurementSource =
+  (typeof AerialQuoteWorkInProgressInputMeasurementSource)[keyof typeof AerialQuoteWorkInProgressInputMeasurementSource];
+
+export const AerialQuoteWorkInProgressInputMeasurementSource = {
+  manual: "manual",
+  on_site: "on_site",
+} as const;
+
+export type AerialQuoteWorkInProgressInputServicesItemServiceKey =
+  (typeof AerialQuoteWorkInProgressInputServicesItemServiceKey)[keyof typeof AerialQuoteWorkInProgressInputServicesItemServiceKey];
+
+export const AerialQuoteWorkInProgressInputServicesItemServiceKey = {
+  lawn_mowing: "lawn_mowing",
+  landscaping: "landscaping",
+  parking_lot_cleaning: "parking_lot_cleaning",
+  snow_removal: "snow_removal",
+  asphalt_sealing: "asphalt_sealing",
+  property_maintenance: "property_maintenance",
+} as const;
+
+export type AerialQuoteWorkInProgressInputServicesItem = {
+  serviceKey: AerialQuoteWorkInProgressInputServicesItemServiceKey;
+  profileVersion: number;
+};
+
+export interface AerialQuoteWorkInProgressInput {
+  businessId?: number;
+  estimateId?: number | null;
+  propertyId?: number | null;
+  prospectId?: number | null;
+  clientId?: number | null;
+  /**
+   * @minLength 1
+   * @maxLength 180
+   */
+  title: string;
+  draftState: PricingRule;
+  measurementRevisionId?: number | null;
+  measurementSource: AerialQuoteWorkInProgressInputMeasurementSource;
+  measurementEntries: PricingRule[];
+  measurementNotes?: string | null;
+  services: AerialQuoteWorkInProgressInputServicesItem[];
+  [key: string]: unknown;
+}
+
+export interface AerialQuoteWorkInProgress {
+  id: number;
+  title: string;
+  template: string;
+  status: string;
+  propertyId?: number | null;
+  prospectId?: number | null;
+  clientId?: number | null;
+  subtotal: number;
+  total: number;
+  lineItems: EstimateLineItem[];
+  draftState: PricingRule;
+  savedAt: string;
+}
+
 export type CreateEstimateRequestStatus =
   (typeof CreateEstimateRequestStatus)[keyof typeof CreateEstimateRequestStatus];
 
@@ -3074,6 +3134,18 @@ export type ListPropertyMeasurementRevisionsParams = {
 
 export type ListAerialQuotePricingProfilesParams = {
   businessId?: number;
+};
+
+export type ListAerialQuoteWorkInProgressParams = {
+  businessId: number;
+};
+
+export type GetAerialQuoteWorkInProgressParams = {
+  businessId: number;
+};
+
+export type CompleteAerialQuoteWorkInProgressParams = {
+  businessId: number;
 };
 
 export type GetEstimateQuoteCenterParams = {

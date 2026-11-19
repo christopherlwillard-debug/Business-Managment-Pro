@@ -32,6 +32,12 @@ import { EmailProviderRejectedError, escapeHtml, sendEmail } from "../lib/sendEm
 import { ObjectStorageService } from "../lib/objectStorage.js";
 
 const router = Router();
+
+async function isAerialWorkInProgress(id: number): Promise<boolean> {
+  const [estimate] = await db.select({ template: estimatesTable.template })
+    .from(estimatesTable).where(eq(estimatesTable.id, id)).limit(1);
+  return estimate?.template === "Aerial Quote Work in Progress";
+}
 const storage = new ObjectStorageService();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -77,6 +83,10 @@ async function scopedEstimate(req: Request, res: Response, id: number) {
   const [estimate] = await db.select().from(estimatesTable).where(eq(estimatesTable.id, id));
   if (!estimate || !belongsToBusinessReadScope(estimate, scope)) {
     res.status(404).json({ error: "Estimate not found" });
+    return null;
+  }
+  if (estimate.template === "Aerial Quote Work in Progress") {
+    res.status(409).json({ error: "Work in Progress drafts do not have customer quote events." });
     return null;
   }
   return { estimate, scope };
@@ -458,6 +468,10 @@ router.post("/:id/quote-preview", async (req, res): Promise<void> => {
   const id = Number(req.params.id);
   const scoped = await scopedEstimate(req, res, id);
   if (!scoped) return;
+  if (await isAerialWorkInProgress(id)) {
+    res.status(409).json({ error: "Work in Progress drafts must be prepared before creating a customer quote." });
+    return;
+  }
   let stagedArchive: { pdfObjectPath: string; logoObjectPath: string | null } | null = null;
   let archiveCommitted = false;
 
@@ -652,6 +666,10 @@ router.post("/:id/send", async (req, res): Promise<void> => {
     || !scope || recipient.length > 254 || !emailPattern.test(recipient)
     || idempotencyKey.length < 16 || idempotencyKey.length > 128) {
     res.status(400).json({ error: "A reviewed quote revision, business, recipient, and idempotency key are required" });
+    return;
+  }
+  if (await isAerialWorkInProgress(id)) {
+    res.status(409).json({ error: "Work in Progress drafts must be prepared before sending." });
     return;
   }
   const key = createHash("sha256").update(`${id}:${idempotencyKey}`).digest("hex");

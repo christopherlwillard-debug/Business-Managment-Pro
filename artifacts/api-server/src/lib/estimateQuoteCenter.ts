@@ -56,7 +56,8 @@ export function buildEstimateQuoteCenter(
   events: EstimateQuoteEvent[],
   now = new Date(),
 ) {
-  const items: QuoteCenterItem[] = estimates.map((estimate) => {
+  const quoteEstimates = estimates.filter(estimate => estimate.template !== "Aerial Quote Work in Progress");
+  const items: QuoteCenterItem[] = quoteEstimates.map((estimate) => {
     const related = events.filter((event) => event.estimateId === estimate.id);
     const revisions = related
       .filter((event) => event.eventType === "revision")

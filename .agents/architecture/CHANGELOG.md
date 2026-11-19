@@ -947,6 +947,20 @@ Created the four-document architecture governance system:
   and production components (4/4), including cleanup of disposable development
   fixtures. No deployment occurred.
 
+## 2026-11-19
+
+### Aerial Quote Work in Progress and multi-service estimates
+
+- Added autosaved, resumable Work in Progress through the existing `estimates`
+  table and private calculation snapshot; renaming and discard use existing
+  estimate lifecycle safeguards.
+- A single estimate now combines multiple services calculated on the API with
+  each service's selected pricing-profile version. Preparation converts the
+  same record to a standard customer-ready draft.
+- Kept unfinished work out of Quote Center stages and blocked customer preview,
+  delivery events, and PDF generation until preparation. No new table,
+  production migration, deployment, or imagery/licensing change was made.
+
 ## 2026-11-18
 
 ### Shared overhead allocation across operating divisions

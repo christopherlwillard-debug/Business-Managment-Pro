@@ -92,6 +92,7 @@ export function QuoteCenterBoard({
   const [error, setError] = useState("");
   const estimatesById = useMemo(() => new Map(estimates.map(estimate => [estimate.id, estimate])), [estimates]);
   const visibleItems = useMemo(() => items.filter(item => {
+    if (estimatesById.get(item.estimateId)?.template === "Aerial Quote Work in Progress") return false;
     const isArchived = item.documentStatus === "archived";
     if ((view === "archived") !== isArchived) return false;
     const statusMatches = statusFilter === "all"
@@ -104,7 +105,7 @@ export function QuoteCenterBoard({
     if (!statusMatches) return false;
     const query = search.trim().toLowerCase();
     return !query || `${item.title} ${item.clientName ?? ""} ${item.estimateId}`.toLowerCase().includes(query);
-  }), [items, view, statusFilter, search]);
+  }), [items, estimatesById, view, statusFilter, search]);
 
   async function refresh() {
     await Promise.all([

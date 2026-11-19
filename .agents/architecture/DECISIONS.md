@@ -642,6 +642,32 @@ or CRM ledger.
 **Status:** Accepted
 **Date:** 2026-11-11
 
+## ADR-036: Aerial Quote Work in Progress uses existing estimates
+
+**Decision:** Persist resumable Aerial Quote work in the existing `estimates`
+record with `status="draft"`, a private Work in Progress template marker, and
+the resumable draft inputs in `calculation_snapshot`. Autosaves update the same
+estimate. Each selected service resolves its own immutable pricing-profile
+version and is recalculated server-side into one combined estimate. Only the
+explicit Prepare action converts the record to a standard Aerial Quote draft.
+Work in Progress records stay out of customer quote stages and cannot create
+quote events, previews, or customer PDFs.
+
+**Reason:** Contractors need reliable cross-session progress without creating
+a parallel quote system or allowing unfinished pricing to reach customers.
+Existing estimate deletion guards, Quote Center lifecycle, and frozen quote
+revisions remain authoritative.
+
+**Rejected Alternatives:**
+
+- Browser-only draft storage
+- A separate Aerial Quote draft table or quote lifecycle
+- Creating a new estimate for every autosave
+- Client-side service-price calculation
+
+**Status:** Accepted
+**Date:** 2026-11-19
+
 ## ADR-038: Inactive operating divisions retain history
 
 **Decision:** Add an `is_active` state to operating divisions. Inactive divisions

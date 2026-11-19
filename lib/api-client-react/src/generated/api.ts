@@ -21,11 +21,14 @@ import type {
   AerialQuoteCalculation,
   AerialQuoteCalculationInput,
   AerialQuoteEstimateInput,
+  AerialQuoteWorkInProgress,
+  AerialQuoteWorkInProgressInput,
   AppSettings,
   AuthUserEnvelope,
   BeginBrowserLoginParams,
   Client,
   ClientBillingProfile,
+  CompleteAerialQuoteWorkInProgressParams,
   CompleteEstimateQuoteFollowUpInput,
   ComplianceReport,
   ComponentWorkSession,
@@ -64,6 +67,7 @@ import type {
   FinalizeInvoiceCommunicationRequest,
   Get1099ReportParams,
   GetAccountingReportParams,
+  GetAerialQuoteWorkInProgressParams,
   GetContractWorkOrderOptionsParams,
   GetDashboardStatsParams,
   GetEstimateQuoteCenterParams,
@@ -86,6 +90,7 @@ import type {
   JobReadinessConditionInput,
   ListAerialQuotePricingProfilesParams,
   ListAerialQuotePropertiesParams,
+  ListAerialQuoteWorkInProgressParams,
   ListClientBillingProfilesParams,
   ListClientsParams,
   ListContractClientProgramsParams,
@@ -9520,6 +9525,431 @@ export const useCreateAerialQuoteEstimate = <
   TContext
 > => {
   return useMutation(getCreateAerialQuoteEstimateMutationOptions(options));
+};
+
+/**
+ * @summary Create or update a private Aerial Quote work-in-progress estimate
+ */
+export const getSaveAerialQuoteWorkInProgressUrl = () => {
+  return `/api/aerial-quote/work-in-progress`;
+};
+
+export const saveAerialQuoteWorkInProgress = async (
+  aerialQuoteWorkInProgressInput: AerialQuoteWorkInProgressInput,
+  options?: RequestInit,
+): Promise<AerialQuoteWorkInProgress> => {
+  return customFetch<AerialQuoteWorkInProgress>(
+    getSaveAerialQuoteWorkInProgressUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(aerialQuoteWorkInProgressInput),
+    },
+  );
+};
+
+export const getSaveAerialQuoteWorkInProgressMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>,
+    TError,
+    { data: BodyType<AerialQuoteWorkInProgressInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>,
+  TError,
+  { data: BodyType<AerialQuoteWorkInProgressInput> },
+  TContext
+> => {
+  const mutationKey = ["saveAerialQuoteWorkInProgress"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>,
+    { data: BodyType<AerialQuoteWorkInProgressInput> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return saveAerialQuoteWorkInProgress(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SaveAerialQuoteWorkInProgressMutationResult = NonNullable<
+  Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>
+>;
+export type SaveAerialQuoteWorkInProgressMutationBody =
+  BodyType<AerialQuoteWorkInProgressInput>;
+export type SaveAerialQuoteWorkInProgressMutationError = ErrorType<void>;
+
+/**
+ * @summary Create or update a private Aerial Quote work-in-progress estimate
+ */
+export const useSaveAerialQuoteWorkInProgress = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>,
+    TError,
+    { data: BodyType<AerialQuoteWorkInProgressInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof saveAerialQuoteWorkInProgress>>,
+  TError,
+  { data: BodyType<AerialQuoteWorkInProgressInput> },
+  TContext
+> => {
+  return useMutation(getSaveAerialQuoteWorkInProgressMutationOptions(options));
+};
+
+/**
+ * @summary List private Aerial Quote work-in-progress estimates
+ */
+export const getListAerialQuoteWorkInProgressUrl = (
+  params: ListAerialQuoteWorkInProgressParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/work-in-progress?${stringifiedParams}`
+    : `/api/aerial-quote/work-in-progress`;
+};
+
+export const listAerialQuoteWorkInProgress = async (
+  params: ListAerialQuoteWorkInProgressParams,
+  options?: RequestInit,
+): Promise<AerialQuoteWorkInProgress[]> => {
+  return customFetch<AerialQuoteWorkInProgress[]>(
+    getListAerialQuoteWorkInProgressUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAerialQuoteWorkInProgressQueryKey = (
+  params?: ListAerialQuoteWorkInProgressParams,
+) => {
+  return [
+    `/api/aerial-quote/work-in-progress`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListAerialQuoteWorkInProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>,
+  TError = ErrorType<unknown>,
+>(
+  params: ListAerialQuoteWorkInProgressParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAerialQuoteWorkInProgressQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>
+  > = ({ signal }) =>
+    listAerialQuoteWorkInProgress(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAerialQuoteWorkInProgressQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>
+>;
+export type ListAerialQuoteWorkInProgressQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List private Aerial Quote work-in-progress estimates
+ */
+
+export function useListAerialQuoteWorkInProgress<
+  TData = Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>,
+  TError = ErrorType<unknown>,
+>(
+  params: ListAerialQuoteWorkInProgressParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAerialQuoteWorkInProgress>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAerialQuoteWorkInProgressQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Resume an Aerial Quote work-in-progress estimate
+ */
+export const getGetAerialQuoteWorkInProgressUrl = (
+  id: number,
+  params: GetAerialQuoteWorkInProgressParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/work-in-progress/${id}?${stringifiedParams}`
+    : `/api/aerial-quote/work-in-progress/${id}`;
+};
+
+export const getAerialQuoteWorkInProgress = async (
+  id: number,
+  params: GetAerialQuoteWorkInProgressParams,
+  options?: RequestInit,
+): Promise<AerialQuoteWorkInProgress> => {
+  return customFetch<AerialQuoteWorkInProgress>(
+    getGetAerialQuoteWorkInProgressUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAerialQuoteWorkInProgressQueryKey = (
+  id: number,
+  params?: GetAerialQuoteWorkInProgressParams,
+) => {
+  return [
+    `/api/aerial-quote/work-in-progress/${id}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetAerialQuoteWorkInProgressQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params: GetAerialQuoteWorkInProgressParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetAerialQuoteWorkInProgressQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>
+  > = ({ signal }) =>
+    getAerialQuoteWorkInProgress(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAerialQuoteWorkInProgressQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>
+>;
+export type GetAerialQuoteWorkInProgressQueryError = ErrorType<void>;
+
+/**
+ * @summary Resume an Aerial Quote work-in-progress estimate
+ */
+
+export function useGetAerialQuoteWorkInProgress<
+  TData = Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params: GetAerialQuoteWorkInProgressParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAerialQuoteWorkInProgress>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAerialQuoteWorkInProgressQueryOptions(
+    id,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Complete work-in-progress and prepare a standard estimate draft
+ */
+export const getCompleteAerialQuoteWorkInProgressUrl = (
+  id: number,
+  params: CompleteAerialQuoteWorkInProgressParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/work-in-progress/${id}/complete?${stringifiedParams}`
+    : `/api/aerial-quote/work-in-progress/${id}/complete`;
+};
+
+export const completeAerialQuoteWorkInProgress = async (
+  id: number,
+  params: CompleteAerialQuoteWorkInProgressParams,
+  options?: RequestInit,
+): Promise<Estimate> => {
+  return customFetch<Estimate>(
+    getCompleteAerialQuoteWorkInProgressUrl(id, params),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getCompleteAerialQuoteWorkInProgressMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>,
+    TError,
+    { id: number; params: CompleteAerialQuoteWorkInProgressParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>,
+  TError,
+  { id: number; params: CompleteAerialQuoteWorkInProgressParams },
+  TContext
+> => {
+  const mutationKey = ["completeAerialQuoteWorkInProgress"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>,
+    { id: number; params: CompleteAerialQuoteWorkInProgressParams }
+  > = (props) => {
+    const { id, params } = props ?? {};
+
+    return completeAerialQuoteWorkInProgress(id, params, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CompleteAerialQuoteWorkInProgressMutationResult = NonNullable<
+  Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>
+>;
+
+export type CompleteAerialQuoteWorkInProgressMutationError = ErrorType<void>;
+
+/**
+ * @summary Complete work-in-progress and prepare a standard estimate draft
+ */
+export const useCompleteAerialQuoteWorkInProgress = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>,
+    TError,
+    { id: number; params: CompleteAerialQuoteWorkInProgressParams },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof completeAerialQuoteWorkInProgress>>,
+  TError,
+  { id: number; params: CompleteAerialQuoteWorkInProgressParams },
+  TContext
+> => {
+  return useMutation(
+    getCompleteAerialQuoteWorkInProgressMutationOptions(options),
+  );
 };
 
 /**

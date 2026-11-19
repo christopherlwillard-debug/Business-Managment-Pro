@@ -957,13 +957,15 @@ export default function Estimates() {
       : [],
     [estimates, selectedBusiness, activeTab]);
 
-  const filtered = filterStatus === "all" ? tabEstimates : tabEstimates.filter(estimate => estimate.status === filterStatus);
+  const workInProgressEstimates = tabEstimates.filter(estimate => estimate.template === "Aerial Quote Work in Progress");
+  const quoteEstimates = tabEstimates.filter(estimate => estimate.template !== "Aerial Quote Work in Progress");
+  const filtered = filterStatus === "all" ? quoteEstimates : quoteEstimates.filter(estimate => estimate.status === filterStatus);
   const totals: Record<string, number> = {
-    all: tabEstimates.length,
-    draft: tabEstimates.filter(estimate => estimate.status === "draft").length,
-    sent: tabEstimates.filter(estimate => estimate.status === "sent").length,
-    won: tabEstimates.filter(estimate => estimate.status === "won").length,
-    lost: tabEstimates.filter(estimate => estimate.status === "lost").length,
+    all: quoteEstimates.length,
+    draft: quoteEstimates.filter(estimate => estimate.status === "draft").length,
+    sent: quoteEstimates.filter(estimate => estimate.status === "sent").length,
+    won: quoteEstimates.filter(estimate => estimate.status === "won").length,
+    lost: quoteEstimates.filter(estimate => estimate.status === "lost").length,
   };
 
   return (
@@ -1017,6 +1019,16 @@ export default function Estimates() {
           <button onClick={() => { void refetchQuoteCenter(); void refetch(); }} className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold hover:bg-red-100">Retry</button>
         </div>
       ) : (
+        <>
+        {workInProgressEstimates.length > 0 && <section className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5" aria-label="Work in Progress drafts">
+          <div><h2 className="text-lg font-semibold text-amber-950">Work in Progress</h2><p className="mt-1 text-sm text-amber-900">Private Aerial Quote drafts are separate from customer-ready quotes and are never sent until prepared.</p></div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {workInProgressEstimates.map(draft => <article key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-white p-3">
+              <div className="min-w-0"><p className="font-semibold">{draft.title}</p><p className="text-xs text-muted-foreground">{draft.workAddress ?? "Property not selected"} · {formatCurrency(draft.total ?? 0)}</p></div>
+              <div className="flex gap-2"><a className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" href={`/aerial-quote?estimateId=${draft.id}`}>Resume / rename</a><button type="button" onClick={() => setDeleteTarget(draft.id)} className="rounded-md border px-3 py-2 text-sm text-destructive">Discard</button></div>
+            </article>)}
+          </div>
+        </section>}
         <QuoteCenterBoard
           items={quoteCenter?.items ?? []}
           summary={quoteCenter?.summary}
@@ -1038,6 +1050,7 @@ export default function Estimates() {
           }}
           onDeleteDraft={estimate => setDeleteTarget(estimate.id)}
         />
+        </>
       )}
 
       <div className="hidden" aria-hidden="true">
