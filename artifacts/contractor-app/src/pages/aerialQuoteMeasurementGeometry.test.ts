@@ -51,4 +51,31 @@ describe("Aerial Quote measurement conversions", () => {
       .toBeLessThanOrEqual(0.1);
     expect(Math.abs(lengthFeet(field, true) - 1_040)).toBeLessThanOrEqual(1);
   });
+
+  it("returns zero for outlines with fewer than three vertices", () => {
+    expect(squareFeet([southwest, northwest])).toBe(0);
+    expect(squareFeet([southwest, southwest, southwest])).toBe(0);
+  });
+
+  it("returns zero for outlines with repeated vertices", () => {
+    expect(squareFeet([southwest, northwest, northwest, southeast])).toBe(0);
+  });
+
+  it("returns zero for self-crossing outlines", () => {
+    const crossing: LatLng[] = [
+      [38.2876, -87.1112],
+      [38.2876, -87.1102],
+      [38.2886, -87.1112],
+      [38.2886, -87.1102],
+      [38.2871, -87.1107],
+    ];
+
+    expect(squareFeet(crossing)).toBe(0);
+  });
+
+  it("returns zero for coordinates outside valid latitude and longitude ranges", () => {
+    expect(squareFeet([[91, -87], [90, -86], [89, -87]])).toBe(0);
+    expect(squareFeet([[38, 181], [39, 180], [37, 179]])).toBe(0);
+    expect(squareFeet([[38, -87], [Number.NaN, -86], [37, -87]])).toBe(0);
+  });
 });

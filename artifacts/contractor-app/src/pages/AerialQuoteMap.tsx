@@ -249,14 +249,25 @@ export default function AerialQuoteMap({ address, propertyLabel, associationLabe
       setMessage(`Add at least ${minimum} points before finishing this ${drawMode === "area" ? "area" : "length"}.`);
       return;
     }
-    if (drawMode === "area") setPolygons(current => [...current, activePoints]);
-    else setLines(current => [...current, activePoints]);
+    if (drawMode === "area") {
+      if (squareFeet(activePoints) <= 0) {
+        setMessage("This area outline is invalid. Remove repeated points and avoid crossing the boundary, then try again.");
+        return;
+      }
+      setPolygons(current => [...current, activePoints]);
+    } else {
+      setLines(current => [...current, activePoints]);
+    }
     setActivePoints([]);
     setIsDrawing(false);
     setMessage(drawMode === "area" ? "Area added. You can draw another area or apply the measurements." : "Length added. You can measure another line or apply the measurements.");
   }
 
   function applyMeasurements() {
+    if (measures.areas.some(area => area.squareFeet <= 0)) {
+      setMessage("One or more area outlines are invalid. Clear or redraw them before adding measurements.");
+      return;
+    }
     const result: AerialMapResult = {
       polygons: measures.areas,
       lines: measures.lines,
