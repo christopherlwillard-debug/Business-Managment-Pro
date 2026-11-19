@@ -20,10 +20,16 @@ The Aerial Quote area and length conversions were checked with a geodesic rectan
 
 This confirms the Turf-based unit conversion for known coordinates. It does **not** confirm that a person can place an outline on imagery with the same accuracy.
 
+## Draw-and-save workflow verification
+
+The existing Aerial Quote map, imagery, and launch utility tests pass (7 tests total). The map geometry test confirms that polygon and line coordinates can be encoded into measurement notes and restored. It does not exercise a signed-in browser session, create a measurement revision, or verify a database save.
+
+The available Aerial Quote preview opened to the BuildPro sign-in screen and returned HTTP 401 for the protected app. I did not attempt to bypass authentication. Therefore no saved area or length from Rash Stadium, Reitz Bowl, or Ken Hunt Stadium can be reported as an actual Aerial Quote measurement.
+
 ## Imagery and outline observations
 
 - State imagery showed clearer field markings than current Esri imagery at the three public examples, especially the Illinois 2025 layer. That should make manual boundary placement easier.
-- In the Illinois example, the visible painted rectangle was easy to trace on the state layer; the same edges were softer on current Esri imagery. Because the preview browser was not signed in, I could not draw and save the same polygon through Aerial Quote on both layers. I am not treating a visual pixel trace as a verified app measurement.
+- In the Illinois example, the visible painted rectangle was easy to trace on the state layer; the same edges were softer on current Esri imagery. I am not treating a visual pixel trace as a verified app measurement.
 - Current Esri z20 tiles returned “Map data not yet available” for the sampled locations. The state layers continued to return imagery there. This is provider coverage behavior, not a failure of the measurement calculation.
 
 ## Zoom and placement sensitivity
