@@ -162,6 +162,7 @@ export default function AerialQuoteManual() {
   const [editEstimateData, setEditEstimateData] = useState<any>(null);
   const hydratedEditEstimate = useRef<number | null>(null);
   const [propertySearch, setPropertySearch] = useState("");
+  const [customerFilterId, setCustomerFilterId] = useState("");
   const [workSaveStatus, setWorkSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [autosaveRetry, setAutosaveRetry] = useState(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -986,6 +987,13 @@ export default function AerialQuoteManual() {
           </div>
         </header>
 
+        <nav className="aq-step-nav" aria-label="Aerial Quote steps">
+          <a href="#aq-step-property"><span>1</span><strong>Property</strong></a>
+          <a href="#aq-step-map"><span>2</span><strong>Map</strong></a>
+          <a href="#aq-step-measurements"><span>3</span><strong>Measurements &amp; services</strong></a>
+          <a href="#aq-step-review"><span>4</span><strong>Review &amp; save</strong></a>
+        </nav>
+
         {baseLoading && <div aria-label="Loading quote workspace" className="aq-panel grid animate-pulse gap-3 p-4 sm:grid-cols-[1fr_auto]">
           <div><div className="mb-3 h-3 w-20 rounded bg-slate-700" /><div className="h-6 w-56 max-w-full rounded bg-slate-700" /><div className="mt-2 h-4 w-72 max-w-full rounded bg-slate-800" /></div>
           <div className="h-10 w-36 rounded bg-slate-700" />
@@ -1013,14 +1021,15 @@ export default function AerialQuoteManual() {
           <label>{quoteEstimateId ? "Estimate draft name" : "Work in Progress name"}<input aria-label={quoteEstimateId ? "Estimate draft name" : "Work in Progress name"} value={estimateTitle} onChange={e => setEstimateTitle(e.target.value)} /></label>
         </div>}
 
-        <section className="aq-panel grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-4" aria-label="Property workspace">
+        <section id="aq-step-property" className="aq-panel grid scroll-mt-4 gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-4" aria-label="Step 1: Customer and property">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <p className="aq-kicker mb-0">Property</p>
+              <p className="aq-kicker mb-0">Step 1 · Customer &amp; property</p>
               {customerName && <span className="rounded border border-cyan-400/30 bg-cyan-400/10 px-2 py-1 text-xs text-cyan-100">{customerType} · {customerName}</span>}
             </div>
             <h2 className="mb-1 mt-1 truncate text-xl">{mapPropertyLabel}</h2>
             <p className="mb-0 truncate text-sm">{formattedAddress || "Choose or add a property to begin."}</p>
+            <p className="mb-0 mt-2 text-xs">Choose a saved property, or add one when needed. Work in Progress drafts stay private.</p>
             <div className="mt-3 flex gap-5">
               <div className="aq-stat"><strong>{revisionsForPropertyId === propertyId ? revisions.length : "—"}</strong><span>Revisions</span></div>
               <div className="aq-stat"><strong>{propertyEstimates.length}</strong><span>Quotes</span></div>
@@ -1048,12 +1057,13 @@ export default function AerialQuoteManual() {
               }}>Add property</button>
             </>}
           </div>
-          {(!selectedProperty || propertyPickerOpen) && <div className="grid gap-2 sm:col-span-2 sm:grid-cols-[minmax(160px,.7fr)_minmax(220px,1.1fr)_minmax(220px,1.2fr)]">
+          {(!selectedProperty || propertyPickerOpen) && <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2 xl:grid-cols-4">
+            <label>Client<select aria-label="Filter properties by client" value={customerFilterId} onChange={e => setCustomerFilterId(e.target.value)}><option value="">All clients</option>{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
             <label>Prospect<select aria-label="Prospect" disabled={quoteEstimateId != null} value={prospectId ?? ""} onChange={e => {
               const nextId = e.target.value ? Number(e.target.value) : null;
               if (nextId !== prospectId && !startSeparateWorkDraft()) return;
               setProspectId(nextId); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]); setMeasurementDirty(false);
-              setCalculation(null); setNewProspect(false); setShowPropertyForm(true); setPropertyDetailsOpen(true);
+              setCalculation(null); setNewProspect(false); setShowPropertyForm(false); setPropertyDetailsOpen(false);
             }}><option value="">No prospect selected</option>{prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}</select></label>
             <label>Search properties<input aria-label="Search saved properties" placeholder="Name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} /></label>
             <label>Saved property<select ref={propertySelectRef} aria-label="Saved property" disabled={quoteEstimateId != null} value={propertyId ?? ""} onChange={e => {
@@ -1064,11 +1074,15 @@ export default function AerialQuoteManual() {
                 workDraftIdRef.current = existingDraft.id; setDraftHydrated(false); setWorkDraftId(existingDraft.id);
               }
               const nextProperty = properties.find(item => item.id === nextId);
+              setCustomerFilterId(String(nextProperty?.clientId ?? ""));
               setPropertyId(nextId); setProspectId(nextProperty?.prospectId ?? null); setRevisionId(null);
               setPropertyPickerOpen(false);
-              setMeasurementDirty(true); setCalculation(null); setShowPropertyForm(!nextId); setPropertyDetailsOpen(Boolean(nextId));
+              setMeasurementDirty(true); setCalculation(null); setShowPropertyForm(false); setPropertyDetailsOpen(false);
               if (isEditingProperty) cancelEditProperty();
-            }}><option value="">Choose a property</option>{properties.filter(property => `${property.label} ${property.street} ${property.city} ${property.zip}`.toLowerCase().includes(propertySearch.toLowerCase())).map(property => <option key={property.id} value={property.id}>{property.label} — {[property.city, property.state].filter(Boolean).join(", ")}</option>)}</select></label>
+            }}><option value="">Choose a property</option>{properties.filter(property =>
+              (!customerFilterId || String(property.clientId ?? "") === customerFilterId || property.id === propertyId)
+              && `${property.label} ${property.street} ${property.city} ${property.zip} ${clients.find(client => client.id === property.clientId)?.name ?? ""}`.toLowerCase().includes(propertySearch.toLowerCase()),
+            ).map(property => <option key={property.id} value={property.id}>{clients.find(client => client.id === property.clientId)?.name ? `${clients.find(client => client.id === property.clientId)?.name} · ` : ""}{property.label} — {[property.city, property.state].filter(Boolean).join(", ")}</option>)}</select></label>
           </div>
           }
           <details className="sm:col-span-2" open={propertyDetailsOpen} onToggle={event => setPropertyDetailsOpen(event.currentTarget.open)}>
@@ -1112,7 +1126,14 @@ export default function AerialQuoteManual() {
           </details>
         </section>
 
-        <section className="aq-map-wrap" aria-label="Aerial property map">
+        <section id="aq-step-map" className="aq-map-wrap scroll-mt-4" aria-label="Step 2: Find and measure on the map">
+          <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="aq-kicker mb-1">Step 2 · Map</p>
+              <h2 className="mb-1">Find the property and measure the work area</h2>
+              <p className="mb-0 text-sm">Draw around an area or measure a length. Add each result to the measurement list below.</p>
+            </div>
+          </div>
           <AerialQuoteMap
             className="w-full"
             address={mapAddress}
@@ -1124,7 +1145,13 @@ export default function AerialQuoteManual() {
           />
         </section>
 
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,40fr)_minmax(0,33fr)_minmax(270px,27fr)]">
+        <section id="aq-step-measurements" className="scroll-mt-4" aria-label="Step 3: Measurements and services">
+          <div className="mb-3">
+            <p className="aq-kicker mb-1">Step 3 · Measurements &amp; services</p>
+            <h2 className="mb-1">Confirm quantities, then choose services</h2>
+            <p className="mb-0 text-sm">Save changed measurements as a new revision before pricing. Service amounts use the saved profile versions shown below.</p>
+          </div>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
           <AerialQuoteMeasurementEditor
             entries={entries}
             measurementDirty={measurementDirty}
@@ -1198,7 +1225,15 @@ export default function AerialQuoteManual() {
             onAddComponent={addPricingComponent}
             onSaveProfile={() => void saveProfile()}
           />
+        </div>
+        </section>
 
+        <section id="aq-step-review" className="scroll-mt-4" aria-label="Step 4: Review and save quote">
+          <div className="mb-3">
+            <p className="aq-kicker mb-1">Step 4 · Review &amp; save</p>
+            <h2 className="mb-1">Review the estimate before creating it</h2>
+            <p className="mb-0 text-sm">Check the property, measurement revision, services, and server-calculated amounts. Creating an estimate does not send it to the customer.</p>
+          </div>
           <AerialQuoteSummary
             mapPropertyLabel={mapPropertyLabel}
             customerName={customerName}
@@ -1221,7 +1256,7 @@ export default function AerialQuoteManual() {
             onCreateEstimate={() => void createEstimate()}
             onUpdateDraft={() => void updateExistingEstimate()}
           />
-        </div>
+        </section>
       </div>
     </main>
   );

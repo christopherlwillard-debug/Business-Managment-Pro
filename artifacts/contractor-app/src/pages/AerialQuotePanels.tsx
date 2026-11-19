@@ -150,6 +150,11 @@ export function AerialQuoteServicesPanel(props: {
         <label>Service<select value={serviceKey} onChange={e => props.onServiceChange(e.target.value as ServiceKey)}>{services.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         <label>Saved pricing profile<select value={profileId ?? ""} onChange={e => props.onProfileChange(e.target.value ? Number(e.target.value) : null)}><option value="">Choose profile version</option>{activeServiceProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.displayName} · v{profile.version}</option>)}</select></label>
       </div>
+      {!selectedProfile && <p role="status" className="mb-0 mt-3 rounded-md border border-cyan-400/25 bg-cyan-400/5 p-3 text-xs text-cyan-50">
+        {activeServiceProfiles.length > 0
+          ? "Choose a saved pricing profile version for this service to add it to the quote."
+          : "No saved profile version is available for this service. Open Manage pricing profiles and save a version first."}
+      </p>}
       <button type="button" className="aq-primary mt-3" disabled={!selectedProfile || serviceSelections.some(item => item.serviceKey === selectedProfile?.serviceKey)} onClick={props.onAddService}>Add service to quote</button>
       <div className="mt-3 space-y-2" aria-label="Selected services">
         {serviceSelections.length === 0 && <p className="rounded-md border border-dashed border-[#36576b] p-3 text-sm">Choose a saved profile version, then add the service to this quote.</p>}
@@ -222,6 +227,14 @@ export function AerialQuoteSummary(props: {
   onUpdateDraft: () => void;
 }) {
   const { mapPropertyLabel, customerName, serviceCount, selectedRevision, measurementDirty, calculation, workDraftId, quoteEstimateId, busy, workSaveStatus, selectedProperty, revisionId, hasServices, isEditingProperty, propertyEstimates, money } = props;
+  const readinessIssues = [
+    !selectedProperty && "Choose or add a property.",
+    selectedProperty && !revisionId && "Save or select a measurement revision.",
+    !hasServices && "Add at least one service with a saved pricing version.",
+    measurementDirty && "Save the changed measurements as a new revision.",
+    (workDraftId != null && workSaveStatus !== "saved") && "Wait for Work in Progress to finish saving.",
+    isEditingProperty && "Save or cancel the property edit.",
+  ].filter((issue): issue is string => Boolean(issue));
   return (
     <aside className="aq-summary-sticky aq-panel p-3 sm:p-4" aria-label="Quote summary">
       <p className="aq-kicker mb-1">Estimate desk</p><h2 className="mb-3">Quote summary</h2>
@@ -237,6 +250,10 @@ export function AerialQuoteSummary(props: {
         <p className={`aq-summary-total mb-0 text-3xl ${measurementDirty || !calculation ? "text-slate-500" : ""}`}>{!measurementDirty && calculation?.total != null ? money(calculation.total) : "—"}</p>
         {(measurementDirty || !calculation) && <p className="mb-0 mt-1 text-xs">Save measurements and refresh the server calculation to show current pricing.</p>}
       </div>
+      {readinessIssues.length > 0 && <div role="status" className="mb-3 rounded-md border border-amber-400/25 bg-amber-950/25 p-3 text-xs text-amber-100">
+        <strong className="mb-1 block">Before you create the estimate</strong>
+        <ul className="mb-0 list-disc space-y-1 pl-4">{readinessIssues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+      </div>}
       {workDraftId != null && <>
         <button type="button" className="w-full" disabled={busy || workSaveStatus !== "saved"} onClick={props.onSaveDraft}>Save Draft</button>
         <button type="button" className="mt-2 w-full" disabled={busy || workSaveStatus !== "saved" || !workDraftId} onClick={props.onRefreshCalculation}>Refresh server calculation</button>

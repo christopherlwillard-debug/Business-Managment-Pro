@@ -1,5 +1,7 @@
 import { deleteSession, createTestLoginProof, SESSION_COOKIE } from "../src/lib/auth.js";
 import { launchBrowser } from "../src/lib/launchBrowser.js";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
 
 const previewUrl = process.env.AERIAL_QUOTE_PREVIEW_URL;
 if (!previewUrl || process.env.NODE_ENV === "production" || process.env.REPLIT_DEPLOYMENT) {
@@ -40,6 +42,8 @@ try {
   ];
 
   const results: Array<Record<string, unknown>> = [];
+  const screenshotDir = resolve(process.cwd(), "generated-artifacts");
+  await mkdir(screenshotDir, { recursive: true });
   for (const scenario of scenarios) {
     for (const viewport of [
       { name: "desktop", width: 1440, height: 900 },
@@ -171,36 +175,45 @@ try {
       await new Promise(resolve => setTimeout(resolve, 1000));
 
       const layout = await page.evaluate(() => {
-        const headings = [...document.querySelectorAll("h2")];
-        const mapSection = headings.find(item => item.textContent?.includes("Map measurements"))?.closest("section");
-        const propertySection = headings.find(item => item.textContent?.includes("Choose a property"))?.closest("section");
+        const mapSection = document.querySelector("#aq-step-map");
+        const propertySection = document.querySelector("#aq-step-property");
+        const measurementSection = document.querySelector("#aq-step-measurements");
+        const reviewSection = document.querySelector("#aq-step-review");
         const mapRect = mapSection?.getBoundingClientRect();
         const propertyRect = propertySection?.getBoundingClientRect();
+        const measurementRect = measurementSection?.getBoundingClientRect();
+        const reviewRect = reviewSection?.getBoundingClientRect();
         const mapRectBox = document.querySelector(".leaflet-container")?.getBoundingClientRect();
+        const propertyFormVisible = [...document.querySelectorAll("label")].some(label =>
+          label.textContent?.includes("Property name") && label.getBoundingClientRect().height > 0);
+        const profileManagement = [...document.querySelectorAll("details")].find(detail =>
+          detail.querySelector("summary")?.textContent?.includes("Manage pricing profiles"));
         return {
-          mapFirst: Boolean(mapRect && propertyRect && (innerWidth < 768
-            ? mapRect.top < propertyRect.top
-            : mapRect.left < propertyRect.left)),
+          mapFollowsProperty: Boolean(mapRect && propertyRect && mapRect.top > propertyRect.bottom),
+          measurementsFollowMap: Boolean(mapRect && measurementRect && measurementRect.top > mapRect.bottom),
+          reviewFollowsServices: Boolean(measurementRect && reviewRect && reviewRect.top > measurementRect.bottom),
           viewportWidth: innerWidth,
           mapX: mapRect?.left ?? null,
           mapY: mapRect?.top ?? null,
           propertyX: propertyRect?.left ?? null,
           propertyY: propertyRect?.top ?? null,
           mapHeight: mapRectBox?.height ?? 0,
+          fourStepsVisible: document.querySelectorAll(".aq-step-nav a").length === 4,
+          propertyFormHiddenUntilRequested: !propertyFormVisible,
+          pricingAdministrationCollapsed: Boolean(profileManagement && !profileManagement.open),
           drawArea: [...document.querySelectorAll("button")].some(button => button.textContent?.trim() === "Draw area"),
           measureLength: [...document.querySelectorAll("button")].some(button => button.textContent?.trim() === "Measure length"),
-          profileEditorVisible: document.body.innerText.includes("Create a pricing profile version"),
-          revisionPickerVisible: document.body.innerText.includes("Start from a saved revision"),
           horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
-          internalScroll: [...document.querySelectorAll("div")].some(element =>
-            element.scrollHeight > element.clientHeight + 50 && getComputedStyle(element).overflowY === "auto"),
         };
       });
 
-      if (!layout.mapFirst || layout.mapHeight < 400 || !layout.drawArea || !layout.measureLength
-        || !layout.profileEditorVisible || !layout.revisionPickerVisible || layout.horizontalOverflow
-        || !layout.internalScroll) {
+      if (!layout.mapFollowsProperty || !layout.measurementsFollowMap || !layout.reviewFollowsServices
+        || !layout.fourStepsVisible || !layout.propertyFormHiddenUntilRequested || !layout.pricingAdministrationCollapsed
+        || layout.mapHeight < 400 || !layout.drawArea || !layout.measureLength || layout.horizontalOverflow) {
         throw new Error(`${scenario.label} ${viewport.name} layout check failed: ${JSON.stringify(layout)}`);
+      }
+      if (scenario.label === "client property") {
+        await page.screenshot({ path: resolve(screenshotDir, `aerial-quote-${viewport.name}.png`), fullPage: true });
       }
 
       await page.evaluate(() => {
