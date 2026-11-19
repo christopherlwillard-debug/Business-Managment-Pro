@@ -5,10 +5,19 @@
  * Contractor Management App API
  * OpenAPI spec version: 0.1.0
  */
+import type { MeasurementEntryGeometryMethod } from "./measurementEntryGeometryMethod";
+import type { MeasurementEntryGeometrySource } from "./measurementEntryGeometrySource";
+import type { MeasurementEntryImageryCaptureDateStatus } from "./measurementEntryImageryCaptureDateStatus";
 import type { MeasurementEntryKind } from "./measurementEntryKind";
+import type { MeasurementEntryMeasurementMethod } from "./measurementEntryMeasurementMethod";
+import type { MeasurementEntryPerimeterUnit } from "./measurementEntryPerimeterUnit";
+import type { MeasurementEntryRole } from "./measurementEntryRole";
+import type { MeasurementEntrySourceEligibility } from "./measurementEntrySourceEligibility";
 import type { MeasurementEntryUnit } from "./measurementEntryUnit";
+import type { MeasurementGeometry } from "./measurementGeometry";
 
 export interface MeasurementEntry {
+  id?: string;
   /**
    * @minLength 1
    * @maxLength 120
@@ -23,5 +32,43 @@ export interface MeasurementEntry {
   /** @minimum 0 */
   quantity: number;
   unit: MeasurementEntryUnit;
+  role?: MeasurementEntryRole;
+  geometry?: MeasurementGeometry;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  color?: string;
+  measurementMethod?: MeasurementEntryMeasurementMethod;
+  geometryMethod?: MeasurementEntryGeometryMethod;
+  referenceDocumentId?: string;
+  geometrySource?: MeasurementEntryGeometrySource;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  geometryProvider?: string;
+  /**
+   * @minLength 1
+   * @maxLength 400
+   */
+  geometryLayer?: string;
+  /** @maxItems 2048 */
+  imageryCaptureDates?: string[];
+  imageryCaptureDateStatus?: MeasurementEntryImageryCaptureDateStatus;
+  /** @maxItems 16 */
+  imageryCaptureYears?: string[];
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  sourceResolution?: string;
+  /** @maxLength 40 */
+  imageryCollectionPeriod?: string;
+  sourceEligibility?: MeasurementEntrySourceEligibility;
+  /** @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$ */
+  sourceVerifiedAt?: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$ */
+  measuredAt?: string;
+  /** @minimum 0 */
+  perimeterQuantity?: number;
+  perimeterUnit?: MeasurementEntryPerimeterUnit;
   notes?: string | null;
 }

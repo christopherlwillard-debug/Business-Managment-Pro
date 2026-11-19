@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildArcGisImageTileUrl, getStateImagerySource } from "./aerialQuoteImagery";
+import { buildArcGisImageTileUrl, getStateImagerySource, resolveAerialImagerySelection } from "./aerialQuoteImagery";
 
 describe("Aerial Quote imagery sources", () => {
   it("matches supported state names and abbreviations", () => {
@@ -8,6 +8,32 @@ describe("Aerial Quote imagery sources", () => {
     expect(getStateImagerySource("Ill.")?.stateCode).toBe("IL");
     expect(getStateImagerySource("Ohio")).toBeNull();
     expect(getStateImagerySource(null)).toBeNull();
+  });
+
+  it("only marks the verified Kentucky and Indiana imagery eligible for saved geometry", () => {
+    expect(getStateImagerySource("KY")?.geometrySource).toBe("ky_phase3");
+    expect(getStateImagerySource("KY")?.coverageVerification).toBe("statewide");
+    expect(getStateImagerySource("KY")?.provider).toBe("Commonwealth of Kentucky, KyFromAbove");
+    expect(getStateImagerySource("KY")?.layer).toContain("Ky_Imagery_Phase3_3IN_WGS84WM/MapServer/tile");
+    expect(getStateImagerySource("KY")?.coverageNote).toContain("no automatic imagery fallback");
+    expect(getStateImagerySource("IN")?.geometrySource).toBe("indiana_current_cc0");
+    expect(getStateImagerySource("IN")?.coverageVerification).toBe("per_geometry");
+    expect(getStateImagerySource("IN")?.provider).toBe("Indiana Geographic Information Office");
+    expect(getStateImagerySource("IN")?.collectionPeriod).toBe("2022–2025");
+    expect(getStateImagerySource("IL")?.geometrySource).toBeUndefined();
+    expect(getStateImagerySource("IL")?.coverageVerification).toBe("unverified");
+    expect(getStateImagerySource("IL")?.coverageNote).toContain("no automatic imagery fallback");
+  });
+
+  it("does not substitute current imagery when the selected state layer is unavailable", () => {
+    expect(resolveAerialImagerySelection("state", null)).toEqual({
+      mode: "state",
+      stateSource: null,
+    });
+    expect(resolveAerialImagerySelection("street", getStateImagerySource("KY"))).toEqual({
+      mode: "street",
+      stateSource: null,
+    });
   });
 
   it("builds a Web Mercator image request for one 256px map tile", () => {

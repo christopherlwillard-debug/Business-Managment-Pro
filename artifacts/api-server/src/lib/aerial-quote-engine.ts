@@ -1,12 +1,48 @@
 import { roundCurrency } from "@workspace/api-zod";
 import { z } from "zod/v4";
 
+const measurementCoordinateSchema = z.tuple([
+  z.number().finite().min(-180).max(180),
+  z.number().finite().min(-90).max(90),
+]);
+
+export const measurementGeometrySchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("Polygon"),
+    coordinates: z.array(z.array(measurementCoordinateSchema).min(4).max(101)).length(1),
+  }),
+  z.object({
+    type: z.literal("LineString"),
+    coordinates: z.array(measurementCoordinateSchema).min(2).max(256),
+  }),
+]);
+
 export const measurementEntrySchema = z.object({
+  id: z.string().uuid().optional(),
   label: z.string().min(1).max(120),
   category: z.string().min(1).max(80),
   kind: z.enum(["area", "length", "count"]),
   quantity: z.number().finite().nonnegative(),
   unit: z.enum(["sq_ft", "acre", "sq_yd", "ft", "yd", "mile", "item", "hour"]),
+  role: z.enum(["property_boundary", "service_region"]).optional(),
+  geometry: measurementGeometrySchema.optional(),
+  color: z.string().regex(/^#[\da-fA-F]{6}$/).optional(),
+  measurementMethod: z.enum(["manual", "on_site", "map_trace"]).optional(),
+  geometryMethod: z.enum(["map_drawn", "manual", "uploaded_reference"]).optional(),
+  referenceDocumentId: z.string().uuid().optional(),
+  geometrySource: z.enum(["ky_phase3", "indiana_current_cc0"]).optional(),
+  geometryProvider: z.string().min(1).max(120).optional(),
+  geometryLayer: z.string().min(1).max(400).optional(),
+  imageryCaptureDates: z.array(z.string().date()).max(2048).optional(),
+  imageryCaptureDateStatus: z.enum(["known", "unknown"]).optional(),
+  imageryCaptureYears: z.array(z.string().regex(/^\d{4}$/)).max(16).optional(),
+  sourceResolution: z.string().min(1).max(80).optional(),
+  imageryCollectionPeriod: z.string().max(40).optional(),
+  sourceEligibility: z.enum(["verified_for_geometry", "reference_only"]).optional(),
+  sourceVerifiedAt: z.string().datetime().optional(),
+  measuredAt: z.string().datetime().optional(),
+  perimeterQuantity: z.number().finite().nonnegative().optional(),
+  perimeterUnit: z.literal("ft").optional(),
   notes: z.string().nullable().optional(),
 });
 
@@ -84,7 +120,9 @@ export function calculateServiceEstimate(input: {
   entries: unknown;
 }) {
   const rules = servicePricingRulesSchema.parse(input.rules);
-  const entries = z.array(measurementEntrySchema).min(1).parse(input.entries);
+  const entries = z.array(measurementEntrySchema).min(1).parse(input.entries)
+    .filter(entry => entry.role !== "property_boundary");
+  if (!entries.length) throw new Error("No billable service measurements are available");
   const lineItems: EstimateLine[] = [];
   const trace: Array<Record<string, unknown>> = [];
 

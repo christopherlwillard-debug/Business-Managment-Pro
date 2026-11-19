@@ -961,6 +961,42 @@ Created the four-document architecture governance system:
 
 ## 2026-11-19
 
+### Permanent property measurement and takeoff
+
+- Extended the existing immutable property revision entries with structured
+  polygon/line geometry, categories, provenance, and a separate non-billable
+  property boundary. The API validates geometry and recalculates stored
+  quantities; Quote Center and multi-service pricing continue using the
+  existing estimate, revision, and saved pricing-profile records.
+- Added reusable saved-measurement previews to Client and Prospect property
+  workspaces. Property documents continue using the existing private-storage
+  and `properties.reference_documents` path.
+- Enabled saved map geometry only for the verified Kentucky Phase 3 and Indiana
+  imagery layers with server checks; all other imagery remains view-only.
+  Manual/on-site measurements remain available. Added architecture and roadmap
+  records; no new tables, providers, subscriptions, or production changes.
+- Verified API and app typechecks, 30 focused API tests, 18 focused UI tests,
+  and successful development workflow restarts. Signed-in desktop/mobile visual
+  verification remains outstanding because the preview requires authentication.
+- Added server-authored provider, exact-layer, capture-year/date, collection
+  period, eligibility, and verification-time metadata to new map-derived
+  measurements. Both Kentucky footprint and Indiana ImageServer coverage are
+  checked at sampled geometry points; size limits reject unsupported outlines,
+  and imagery errors never trigger an automatic provider fallback.
+- Rechecked with 34 focused API tests and 19 focused UI tests. Reference files
+  remain separate from geometry and are never auto-georeferenced or priced.
+- Extended revision provenance with source resolution, explicit unknown capture
+  dates, geometry method, and property-document references for user-entered
+  uploaded-reference quantities. Legacy numeric entries remain numeric and
+  readable; uploaded documents are never converted into map geometry.
+- Added a permission-checked server preflight before drawing and server
+  validation before accepting each outline. Tile or source failures stop map
+  drawing/saving without switching layers; final revision saves still recheck
+  the exact active layer.
+- Verified API typecheck and 39 focused API tests, app typecheck and 19 focused
+  UI tests. Signed-in desktop/mobile visuals remain unverified because the
+  preview capture is blocked by authentication.
+
 ### Aerial Quote Work in Progress and multi-service estimates
 
 - Added autosaved, resumable Work in Progress through the existing `estimates`

@@ -22,6 +22,9 @@ import {
   CreateAerialQuotePricingProfileVersionBody,
   CreateAerialQuotePropertyBody,
   CreatePropertyMeasurementRevisionBody,
+  ValidatePropertyMeasurementGeometryBody,
+  ValidatePropertyMeasurementGeometryParams,
+  ValidatePropertyMeasurementGeometryResponse,
   GrantPropertyBusinessAccessBody,
   UpdateAerialQuotePropertyBody,
   ListPropertyReferenceDocumentsQueryParams,
@@ -49,6 +52,12 @@ import { getRequestUserId } from "./guards.js";
 import { calculateEstimateTotals } from "../lib/estimate-totals.js";
 import { roundCurrency } from "@workspace/api-zod";
 import { calculateServiceEstimate, servicePricingRulesSchema } from "../lib/aerial-quote-engine.js";
+import {
+  canonicalizeMeasurementEntries,
+  MeasurementGeometryError,
+  measurementEntriesFingerprint,
+  verifyMapSourceAtPoint,
+} from "../lib/aerial-quote-geometry.js";
 import { hasPropertyPermission } from "../lib/property-access.js";
 import type { PropertyReferenceDocumentRecord } from "@workspace/db/schema";
 
@@ -428,6 +437,66 @@ router.get("/properties/:propertyId/measurement-revisions", async (req, res): Pr
   res.json(revisions);
 });
 
+router.post("/properties/:propertyId/measurement-geometry/validate", async (req, res): Promise<void> => {
+  const parsedParams = ValidatePropertyMeasurementGeometryParams.safeParse(req.params);
+  const parsedBody = ValidatePropertyMeasurementGeometryBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) {
+    res.status(400).json({ error: parsedParams.error?.message ?? parsedBody.error?.message ?? "Invalid measurement validation request" });
+    return;
+  }
+  const propertyId = parsedParams.data.propertyId;
+  const business = await requestedBusiness(req);
+  if (!business || business.id !== parsedBody.data.businessId) {
+    res.status(400).json({ error: "A valid active businessId is required" });
+    return;
+  }
+  const propertyResult = await loadPropertyInScope(propertyId, business.id, "measure");
+  if ("error" in propertyResult) {
+    res.status(404).json({ error: propertyResult.error });
+    return;
+  }
+  const { point, entry, geometrySource } = parsedBody.data;
+  if (Boolean(point) === Boolean(entry)) {
+    res.status(400).json({ error: "Send exactly one property point or map-drawn measurement to validate." });
+    return;
+  }
+
+  try {
+    const metadata = point
+      ? await verifyMapSourceAtPoint(geometrySource, propertyResult.property, point as [number, number])
+      : null;
+    const canonicalEntry = entry
+      ? (await canonicalizeMeasurementEntries([{
+        ...entry,
+        geometrySource,
+        geometryMethod: "map_drawn",
+        measurementMethod: "map_trace",
+      }], propertyResult.property))[0]
+      : null;
+    const sourceData = canonicalEntry ?? metadata;
+    if (!sourceData) {
+      res.status(400).json({ error: "Imagery eligibility could not be verified." });
+      return;
+    }
+    res.json(ValidatePropertyMeasurementGeometryResponse.parse({
+      geometrySource,
+      geometryProvider: sourceData.geometryProvider,
+      geometryLayer: sourceData.geometryLayer,
+      imageryCaptureDates: sourceData.imageryCaptureDates ?? [],
+      imageryCaptureDateStatus: sourceData.imageryCaptureDateStatus ?? "unknown",
+      imageryCaptureYears: sourceData.imageryCaptureYears ?? [],
+      sourceResolution: sourceData.sourceResolution ?? null,
+      imageryCollectionPeriod: sourceData.imageryCollectionPeriod,
+      sourceEligibility: "verified_for_geometry",
+      sourceVerifiedAt: sourceData.sourceVerifiedAt,
+      entry: canonicalEntry ?? null,
+    }));
+  } catch (error) {
+    const status = error instanceof MeasurementGeometryError ? error.status : 400;
+    res.status(status).json({ error: error instanceof Error ? error.message : "Measurement geometry is invalid" });
+  }
+});
+
 router.post("/properties/:propertyId/measurement-revisions", async (req, res): Promise<void> => {
   const propertyId = Number(req.params.propertyId);
   if (!Number.isInteger(propertyId) || propertyId < 1) { res.status(400).json({ error: "Invalid propertyId" }); return; }
@@ -438,7 +507,14 @@ router.post("/properties/:propertyId/measurement-revisions", async (req, res): P
   const result = await loadPropertyInScope(propertyId, business.id, "measure");
   if ("error" in result) { res.status(404).json({ error: result.error }); return; }
 
-  const entries = parsed.data.entries;
+  let entries;
+  try {
+    entries = await canonicalizeMeasurementEntries(parsed.data.entries, result.property, { source: parsed.data.source });
+  } catch (error) {
+    const status = error instanceof MeasurementGeometryError ? error.status : 400;
+    res.status(status).json({ error: error instanceof Error ? error.message : "Measurement geometry is invalid" });
+    return;
+  }
   for (const entry of entries) {
     if ((entry.kind === "area" && !["sq_ft", "acre", "sq_yd"].includes(entry.unit))
       || (entry.kind === "length" && !["ft", "yd", "mile"].includes(entry.unit))
@@ -976,21 +1052,13 @@ router.put("/estimates/:id", async (req, res): Promise<void> => {
     eq(propertyMeasurementRevisionsTable.id, parsed.data.measurementRevisionId),
     eq(propertyMeasurementRevisionsTable.propertyId, parsed.data.propertyId),
   )).limit(1);
-  const normalizeEntries = (entries: any[]) => entries.map(entry => ({
-    label: entry.label,
-    category: entry.category,
-    kind: entry.kind,
-    quantity: Number(entry.quantity),
-    unit: entry.unit,
-    notes: entry.notes ?? null,
-  }));
-  if (!revision || JSON.stringify(normalizeEntries(revision.entries as any[]))
-    !== JSON.stringify(normalizeEntries(parsed.data.measurementEntries as any[]))) {
+  if (!revision || measurementEntriesFingerprint(revision.entries)
+    !== measurementEntriesFingerprint(parsed.data.measurementEntries)) {
     res.status(409).json({ error: "Save the current measurements as a new revision before updating this estimate." });
     return;
   }
   try {
-    const values = await buildWorkInProgressValues(parsed.data, owner.business.id);
+    const values = await buildWorkInProgressValues(parsed.data, owner.business.id, revision.entries);
     const [updated] = await db.update(estimatesTable).set({
       title: parsed.data.title.trim(),
       ...values,
@@ -1043,7 +1111,11 @@ function workInProgressResponse(estimate: any, draftState: Record<string, unknow
   };
 }
 
-async function buildWorkInProgressValues(input: typeof SaveAerialQuoteWorkInProgressBody._type, businessId: number) {
+async function buildWorkInProgressValues(
+  input: typeof SaveAerialQuoteWorkInProgressBody._type,
+  businessId: number,
+  trustedRevisionEntries?: unknown,
+) {
   let property: any = null;
   if (input.propertyId != null) {
     const result = await loadPropertyInScope(input.propertyId, businessId, "estimate");
@@ -1059,8 +1131,29 @@ async function buildWorkInProgressValues(input: typeof SaveAerialQuoteWorkInProg
     throw new Error("Property is linked to a different prospect");
   }
 
-  const entries = input.measurementEntries as any[];
-  const entriesReady = entries.length > 0 && entries.every(entry =>
+  const rawEntries = input.measurementEntries as any[];
+  let entries: any[];
+  if (input.measurementRevisionId != null && input.draftState.measurementDirty !== true) {
+    if (!property) throw new Error("Property not found for measurement revision");
+    if (Array.isArray(trustedRevisionEntries)) {
+      entries = trustedRevisionEntries as any[];
+    } else {
+      const [savedRevision] = await db.select().from(propertyMeasurementRevisionsTable).where(and(
+        eq(propertyMeasurementRevisionsTable.id, input.measurementRevisionId),
+        eq(propertyMeasurementRevisionsTable.propertyId, property.id),
+      )).limit(1);
+      if (!savedRevision) throw new Error("Measurement revision not found");
+      entries = savedRevision.entries as any[];
+    }
+  } else {
+    entries = await canonicalizeMeasurementEntries(rawEntries, property, {
+      allowIncomplete: true,
+      source: input.measurementSource,
+    });
+  }
+  const entriesReady = entries.length > 0
+    && entries.some(entry => entry.role !== "property_boundary")
+    && entries.every(entry =>
     typeof entry.label === "string" && entry.label.trim()
     && typeof entry.category === "string" && entry.category.trim()
     && Number.isFinite(Number(entry.quantity)) && Number(entry.quantity) >= 0
@@ -1105,7 +1198,7 @@ async function buildWorkInProgressValues(input: typeof SaveAerialQuoteWorkInProg
     total: totals.total,
     calculationSnapshot: {
       kind: "aerial_quote_work_in_progress",
-      draft: input,
+      draft: { ...input, measurementEntries: entries },
       serviceCalculations: serviceResults,
       savedAt: new Date().toISOString(),
     },
@@ -1190,10 +1283,16 @@ router.post("/work-in-progress", async (req, res): Promise<void> => {
       }).returning();
     }
     res.status(parsed.data.estimateId == null ? 201 : 200)
-      .json(workInProgressResponse(estimate, parsed.data.draftState as Record<string, unknown>));
+      .json(workInProgressResponse(
+        estimate,
+        (values.calculationSnapshot as any).draft as Record<string, unknown>,
+      ));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not save work in progress";
-    res.status(message.includes("not found") ? 404 : 409).json({ error: message });
+    const status = error instanceof MeasurementGeometryError
+      ? error.status
+      : message.includes("not found") ? 404 : 409;
+    res.status(status).json({ error: message });
   }
 });
 
@@ -1219,20 +1318,12 @@ router.post("/work-in-progress/:id/complete", async (req, res): Promise<void> =>
     eq(propertyMeasurementRevisionsTable.id, saved.measurementRevisionId),
     eq(propertyMeasurementRevisionsTable.propertyId, saved.propertyId),
   )).limit(1);
-  const normalizeEntries = (entries: any[]) => entries.map(entry => ({
-    label: entry.label,
-    category: entry.category,
-    kind: entry.kind,
-    quantity: Number(entry.quantity),
-    unit: entry.unit,
-    notes: entry.notes ?? null,
-  }));
-  if (!revision[0] || JSON.stringify(normalizeEntries(revision[0].entries as any[]))
-    !== JSON.stringify(normalizeEntries(saved.measurementEntries as any[]))) {
+      if (!revision[0] || measurementEntriesFingerprint(revision[0].entries)
+        !== measurementEntriesFingerprint(saved.measurementEntries)) {
     res.status(409).json({ error: "Save the current measurements as a new revision before preparing the quote." }); return;
   }
   try {
-    const values = await buildWorkInProgressValues(saved, owner.business.id);
+    const values = await buildWorkInProgressValues(saved, owner.business.id, revision[0].entries);
     const [completed] = await db.update(estimatesTable).set({
       template: "Aerial Quote",
       ...values,

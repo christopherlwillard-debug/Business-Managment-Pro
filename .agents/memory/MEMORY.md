@@ -58,6 +58,7 @@
 - [Jobs scheduling boundary](jobs-scheduling-boundary.md) — planning is compact and Jobs-first; only open jobs and actionable incomplete checklist work participate
 - [Job Builder preservation rule](job-builder-preservation.md) — improve navigation and organization without removing existing fields, workflows, records, calculations, or safeguards
 - [Orval js-yaml compatibility](orval-js-yaml-compatibility.md) — keep the workspace js-yaml override on secure 4.x; forcing 5.x breaks Orval’s default import
+- [OpenAPI date strings and runtime validation](openapi-date-runtime-validation.md) — JSON date/time fields need string patterns in contracts when generated Zod schemas otherwise expect Date instances
 - [Owner withdrawals model](owner-withdrawals-model.md) — Owner Withdrawals is the only user-facing owner-money concept; historical contributions remain internal in the same ledger
 - [Growth Reserve waterfall](growth-reserve-waterfall.md) — calculate after split-eligible job expenses, before hourly labor and split; tax comes from owner share
 - [Rich-text test runtime](rich-text-test-runtime.md) — sanitizer tests need a DOM-backed Vitest environment because Node does not provide DOMParser

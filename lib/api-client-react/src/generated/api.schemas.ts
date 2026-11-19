@@ -1814,7 +1814,83 @@ export const MeasurementEntryUnit = {
   hour: "hour",
 } as const;
 
+export type MeasurementEntryRole =
+  (typeof MeasurementEntryRole)[keyof typeof MeasurementEntryRole];
+
+export const MeasurementEntryRole = {
+  property_boundary: "property_boundary",
+  service_region: "service_region",
+} as const;
+
+export type MeasurementEntryMeasurementMethod =
+  (typeof MeasurementEntryMeasurementMethod)[keyof typeof MeasurementEntryMeasurementMethod];
+
+export const MeasurementEntryMeasurementMethod = {
+  manual: "manual",
+  on_site: "on_site",
+  map_trace: "map_trace",
+} as const;
+
+export type MeasurementEntryGeometryMethod =
+  (typeof MeasurementEntryGeometryMethod)[keyof typeof MeasurementEntryGeometryMethod];
+
+export const MeasurementEntryGeometryMethod = {
+  map_drawn: "map_drawn",
+  manual: "manual",
+  uploaded_reference: "uploaded_reference",
+} as const;
+
+export type MeasurementEntryGeometrySource =
+  (typeof MeasurementEntryGeometrySource)[keyof typeof MeasurementEntryGeometrySource];
+
+export const MeasurementEntryGeometrySource = {
+  ky_phase3: "ky_phase3",
+  indiana_current_cc0: "indiana_current_cc0",
+} as const;
+
+export type MeasurementEntryImageryCaptureDateStatus =
+  (typeof MeasurementEntryImageryCaptureDateStatus)[keyof typeof MeasurementEntryImageryCaptureDateStatus];
+
+export const MeasurementEntryImageryCaptureDateStatus = {
+  known: "known",
+  unknown: "unknown",
+} as const;
+
+export type MeasurementEntrySourceEligibility =
+  (typeof MeasurementEntrySourceEligibility)[keyof typeof MeasurementEntrySourceEligibility];
+
+export const MeasurementEntrySourceEligibility = {
+  verified_for_geometry: "verified_for_geometry",
+  reference_only: "reference_only",
+} as const;
+
+export type MeasurementEntryPerimeterUnit =
+  (typeof MeasurementEntryPerimeterUnit)[keyof typeof MeasurementEntryPerimeterUnit];
+
+export const MeasurementEntryPerimeterUnit = {
+  ft: "ft",
+} as const;
+
+export type MeasurementGeometry =
+  | {
+      type: "Polygon";
+      /**
+       * @minItems 1
+       * @maxItems 1
+       */
+      coordinates: number[][][];
+    }
+  | {
+      type: "LineString";
+      /**
+       * @minItems 2
+       * @maxItems 256
+       */
+      coordinates: number[][];
+    };
+
 export interface MeasurementEntry {
+  id?: string;
   /**
    * @minLength 1
    * @maxLength 120
@@ -1829,7 +1905,102 @@ export interface MeasurementEntry {
   /** @minimum 0 */
   quantity: number;
   unit: MeasurementEntryUnit;
+  role?: MeasurementEntryRole;
+  geometry?: MeasurementGeometry;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  color?: string;
+  measurementMethod?: MeasurementEntryMeasurementMethod;
+  geometryMethod?: MeasurementEntryGeometryMethod;
+  referenceDocumentId?: string;
+  geometrySource?: MeasurementEntryGeometrySource;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  geometryProvider?: string;
+  /**
+   * @minLength 1
+   * @maxLength 400
+   */
+  geometryLayer?: string;
+  /** @maxItems 2048 */
+  imageryCaptureDates?: string[];
+  imageryCaptureDateStatus?: MeasurementEntryImageryCaptureDateStatus;
+  /** @maxItems 16 */
+  imageryCaptureYears?: string[];
+  /**
+   * @minLength 1
+   * @maxLength 80
+   */
+  sourceResolution?: string;
+  /** @maxLength 40 */
+  imageryCollectionPeriod?: string;
+  sourceEligibility?: MeasurementEntrySourceEligibility;
+  /** @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$ */
+  sourceVerifiedAt?: string;
+  /** @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$ */
+  measuredAt?: string;
+  /** @minimum 0 */
+  perimeterQuantity?: number;
+  perimeterUnit?: MeasurementEntryPerimeterUnit;
   notes?: string | null;
+}
+
+export type MeasurementGeometryValidationInputGeometrySource =
+  (typeof MeasurementGeometryValidationInputGeometrySource)[keyof typeof MeasurementGeometryValidationInputGeometrySource];
+
+export const MeasurementGeometryValidationInputGeometrySource = {
+  ky_phase3: "ky_phase3",
+  indiana_current_cc0: "indiana_current_cc0",
+} as const;
+
+export interface MeasurementGeometryValidationInput {
+  businessId: number;
+  geometrySource: MeasurementGeometryValidationInputGeometrySource;
+  /**
+   * @minItems 2
+   * @maxItems 2
+   */
+  point?: number[];
+  entry?: MeasurementEntry;
+}
+
+export type MeasurementGeometryValidationResultGeometrySource =
+  (typeof MeasurementGeometryValidationResultGeometrySource)[keyof typeof MeasurementGeometryValidationResultGeometrySource];
+
+export const MeasurementGeometryValidationResultGeometrySource = {
+  ky_phase3: "ky_phase3",
+  indiana_current_cc0: "indiana_current_cc0",
+} as const;
+
+export type MeasurementGeometryValidationResultImageryCaptureDateStatus =
+  (typeof MeasurementGeometryValidationResultImageryCaptureDateStatus)[keyof typeof MeasurementGeometryValidationResultImageryCaptureDateStatus];
+
+export const MeasurementGeometryValidationResultImageryCaptureDateStatus = {
+  known: "known",
+  unknown: "unknown",
+} as const;
+
+export type MeasurementGeometryValidationResultSourceEligibility =
+  (typeof MeasurementGeometryValidationResultSourceEligibility)[keyof typeof MeasurementGeometryValidationResultSourceEligibility];
+
+export const MeasurementGeometryValidationResultSourceEligibility = {
+  verified_for_geometry: "verified_for_geometry",
+} as const;
+
+export interface MeasurementGeometryValidationResult {
+  geometrySource: MeasurementGeometryValidationResultGeometrySource;
+  geometryProvider: string;
+  geometryLayer: string;
+  imageryCaptureDates: string[];
+  imageryCaptureDateStatus: MeasurementGeometryValidationResultImageryCaptureDateStatus;
+  imageryCaptureYears: string[];
+  sourceResolution?: string | null;
+  imageryCollectionPeriod: string;
+  sourceEligibility: MeasurementGeometryValidationResultSourceEligibility;
+  /** @pattern ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$ */
+  sourceVerifiedAt: string;
+  entry: MeasurementEntry | null;
 }
 
 export type MeasurementRevisionInputSource =

@@ -114,6 +114,8 @@ import type {
   MaterialListInvoiceAssignmentHistoryEvent,
   MaterialListInvoiceAssignmentInput,
   MaterialListInvoiceAssignmentResult,
+  MeasurementGeometryValidationInput,
+  MeasurementGeometryValidationResult,
   MeasurementRevisionInput,
   MileageLog,
   MileageSummary,
@@ -9154,6 +9156,105 @@ export const useCreatePropertyMeasurementRevision = <
 > => {
   return useMutation(
     getCreatePropertyMeasurementRevisionMutationOptions(options),
+  );
+};
+
+/**
+ * @summary Verify imagery eligibility or validate a map-drawn measurement
+ */
+export const getValidatePropertyMeasurementGeometryUrl = (
+  propertyId: number,
+) => {
+  return `/api/aerial-quote/properties/${propertyId}/measurement-geometry/validate`;
+};
+
+export const validatePropertyMeasurementGeometry = async (
+  propertyId: number,
+  measurementGeometryValidationInput: MeasurementGeometryValidationInput,
+  options?: RequestInit,
+): Promise<MeasurementGeometryValidationResult> => {
+  return customFetch<MeasurementGeometryValidationResult>(
+    getValidatePropertyMeasurementGeometryUrl(propertyId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(measurementGeometryValidationInput),
+    },
+  );
+};
+
+export const getValidatePropertyMeasurementGeometryMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>,
+    TError,
+    { propertyId: number; data: BodyType<MeasurementGeometryValidationInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>,
+  TError,
+  { propertyId: number; data: BodyType<MeasurementGeometryValidationInput> },
+  TContext
+> => {
+  const mutationKey = ["validatePropertyMeasurementGeometry"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>,
+    { propertyId: number; data: BodyType<MeasurementGeometryValidationInput> }
+  > = (props) => {
+    const { propertyId, data } = props ?? {};
+
+    return validatePropertyMeasurementGeometry(
+      propertyId,
+      data,
+      requestOptions,
+    );
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ValidatePropertyMeasurementGeometryMutationResult = NonNullable<
+  Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>
+>;
+export type ValidatePropertyMeasurementGeometryMutationBody =
+  BodyType<MeasurementGeometryValidationInput>;
+export type ValidatePropertyMeasurementGeometryMutationError = ErrorType<void>;
+
+/**
+ * @summary Verify imagery eligibility or validate a map-drawn measurement
+ */
+export const useValidatePropertyMeasurementGeometry = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>,
+    TError,
+    { propertyId: number; data: BodyType<MeasurementGeometryValidationInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof validatePropertyMeasurementGeometry>>,
+  TError,
+  { propertyId: number; data: BodyType<MeasurementGeometryValidationInput> },
+  TContext
+> => {
+  return useMutation(
+    getValidatePropertyMeasurementGeometryMutationOptions(options),
   );
 };
 

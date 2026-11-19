@@ -116,4 +116,35 @@ describe("calculateServiceEstimate", () => {
       },
     })).toThrow("No edge measurement is available");
   });
+
+  it("keeps the whole-property boundary out of billable service quantities", () => {
+    const result = calculateServiceEstimate({
+      serviceKey: "lawn_mowing",
+      profileVersion: 1,
+      entries: [
+        { label: "Whole property", category: "property_boundary", kind: "area", quantity: 100_000, unit: "sq_ft", role: "property_boundary" },
+        { label: "Front lawn", category: "mowable_area", kind: "area", quantity: 20_000, unit: "sq_ft", role: "service_region" },
+      ],
+      rules: {
+        components: [{
+          label: "Mowing",
+          category: "Lawn service",
+          basis: "customer_rate",
+          chargeType: "per_unit",
+          amount: 0.01,
+          measurementCategory: "mowable_area",
+          kind: "area",
+          unit: "sq_ft",
+        }],
+        marginMode: "none",
+        marginPercent: 0,
+        minimumCharge: 0,
+        quantityRounding: { mode: "none", increment: 1 },
+      },
+    });
+
+    expect(result.lineItems).toHaveLength(1);
+    expect(result.lineItems[0]).toMatchObject({ quantity: 20_000, unitCost: 0.01 });
+    expect(result.subtotal).toBe(200);
+  });
 });

@@ -642,6 +642,50 @@ or CRM ledger.
 **Status:** Accepted
 **Date:** 2026-11-11
 
+## ADR-040: Verified map geometry stays within existing property revisions
+
+**Decision:** Keep ADR-035 in force and do not use Google imagery. Reuse
+`properties` and append-only `property_measurement_revisions.entries` for
+property geometry, features, and immutable revisions; add no table, provider,
+subscription, or parallel quote system. Manual/on-site numeric measurements
+remain available. Permit saved map-traced geometry only from the exact existing
+Kentucky KyFromAbove Phase 3 layer or Indiana Current Imagery layer, after
+server-side property-state, coverage, geometry, and quantity validation.
+Kentucky Phase 3 data is distributed in the public domain under the official
+KyFromAbove policy; Indiana Current Imagery service metadata identifies CC0 and
+the server verifies actual imagery coverage for the submitted outline.
+Unverified Esri, OSM, Illinois, and any other sources are view-only. Every
+saved map feature retains the exact provider, source ID and layer URL,
+capture-date status (unknown is explicit and never guessed), capture years,
+source resolution when exposed, collection period, measurement date, geometry
+method, source eligibility, and server verification time. A permission-checked
+preflight checks the exact active layer before drawing; each completed outline
+and every saved revision is validated again. If a layer fails or lacks
+coverage, drawing and saving stop and no unverified provider is selected
+automatically. Geometry is bounded by explicit coordinate-count, area,
+perimeter, and line-length limits. Uploaded-reference measurements point to an
+available property document but remain numeric; documents are never
+automatically georeferenced. Legacy numeric rows remain readable and are never
+silently converted. The whole-property boundary is a separate non-billable
+feature. Quote pricing continues through the existing server-side engine using
+saved profile versions and the immutable revision referenced by the existing
+estimate/WIP lifecycle.
+
+**Reason:** A permanent property inventory must support reusable measurements
+without bypassing ADR-035, duplicating measurement history, treating imagery
+terms as universal, or allowing the property outline to become a billable
+service quantity.
+
+**Rejected Alternatives:**
+
+- Saving geometry from any configured layer based only on its presence in code
+- Replacing the current map provider or adding a paid imagery subscription
+- Creating a second property, measurement, quote, or document system
+- Letting the browser-supplied quantity override server geometry calculations
+
+**Status:** Accepted
+**Date:** 2026-11-19
+
 ## ADR-039: Property reference documents use a JSONB manifest
 
 **Decision:** Store property-reference document metadata in the existing

@@ -9,7 +9,7 @@ import {
   AerialQuoteServicesPanel,
   AerialQuoteSummary,
 } from "./AerialQuotePanels";
-import { aerialMapGeometryNote, getAerialMapGeometryJson } from "./aerialQuoteMapUtils";
+import type { AerialMapResult, PropertyMeasurementEntry } from "./aerialQuoteMapUtils";
 import {
   latestMeasurementRevision,
   parseAerialQuoteLaunch,
@@ -32,6 +32,7 @@ import {
   grantPropertyBusinessAccess,
   revokePropertyBusinessAccess,
   listPropertyMeasurementRevisions,
+  listPropertyReferenceDocuments,
   updateAerialQuoteProperty,
   getAerialQuoteEstimateForEdit,
   updateAerialQuoteEstimate,
@@ -47,14 +48,7 @@ const services = [
 ] as const;
 type ServiceKey = (typeof services)[number][0];
 
-type Entry = {
-  label: string;
-  category: string;
-  kind: "area" | "length" | "count";
-  quantity: number;
-  unit: "sq_ft" | "acre" | "sq_yd" | "ft" | "yd" | "mile" | "item" | "hour";
-  notes?: string | null;
-};
+type Entry = PropertyMeasurementEntry;
 type DraftComponent = {
   label: string;
   category: string;
@@ -67,15 +61,18 @@ type DraftComponent = {
 };
 
 const emptyEntry = (): Entry => ({
+  id: globalThis.crypto.randomUUID(),
   label: "",
   category: "",
   kind: "area",
   quantity: 0,
   unit: "sq_ft",
+  measurementMethod: "manual",
 });
 
 export default function AerialQuoteManual() {
   const [launchParams] = useState(() => parseAerialQuoteLaunch(window.location.search));
+  const [startAtQuote] = useState(() => new URLSearchParams(window.location.search).get("start") === "quote");
   const [quoteEstimateId] = useState(() => {
     const id = Number(new URLSearchParams(window.location.search).get("quoteEstimateId"));
     return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -93,6 +90,8 @@ export default function AerialQuoteManual() {
   const [clients, setClients] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
   const [revisions, setRevisions] = useState<any[]>([]);
+  const [referenceDocuments, setReferenceDocuments] = useState<any[]>([]);
+  const [referenceDocumentsError, setReferenceDocumentsError] = useState("");
   const [revisionsForPropertyId, setRevisionsForPropertyId] = useState<number | null>(null);
   const [revisionSelectionInitializedFor, setRevisionSelectionInitializedFor] = useState<number | null>(null);
   const [accessGrants, setAccessGrants] = useState<any[]>([]);
@@ -171,7 +170,35 @@ export default function AerialQuoteManual() {
   const latestDraftPayload = useRef<AerialQuoteWorkInProgressInput | null>(null);
   const savedEditFingerprint = useRef<string | null>(null);
 
+  useEffect(() => {
+    if (!startAtQuote) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById("aq-step-measurements")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [startAtQuote, propertyId, draftHydrated]);
+
   const selectedProperty = properties.find(item => item.id === propertyId);
+  useEffect(() => {
+    let active = true;
+    if (!propertyId || !businessId) {
+      setReferenceDocuments([]);
+      setReferenceDocumentsError("");
+      return () => { active = false; };
+    }
+    listPropertyReferenceDocuments(propertyId, { businessId })
+      .then(documents => {
+        if (!active) return;
+        setReferenceDocuments(documents);
+        setReferenceDocumentsError("");
+      })
+      .catch(error => {
+        if (!active) return;
+        setReferenceDocuments([]);
+        setReferenceDocumentsError(error instanceof Error ? error.message : "Could not load property reference documents.");
+      });
+    return () => { active = false; };
+  }, [businessId, propertyId]);
   const existingEstimateFingerprint = JSON.stringify({
     title: estimateTitle,
     propertyId,
@@ -204,56 +231,28 @@ export default function AerialQuoteManual() {
       : mapProspect
         ? `Prospect: ${mapProspect.contactName || mapProspect.companyName || "Linked prospect"}`
         : undefined;
-  const mapGeometryJson = useMemo(() => getAerialMapGeometryJson(entries), [entries]);
   const activeServiceProfiles = useMemo(
     () => profiles.filter(item => item.serviceKey === serviceKey),
     [profiles, serviceKey],
   );
   function updateEntry(index: number, patch: Partial<Entry>) {
-    setEntries(current => current.map((row, i) => i === index ? { ...row, ...patch } : row));
+    setEntries(current => current.map((row, i) => i === index ? {
+      ...row,
+      ...patch,
+      id: row.id ?? globalThis.crypto.randomUUID(),
+      measurementMethod: row.measurementMethod ?? measurementSource,
+      measuredAt: row.measuredAt ?? new Date().toISOString(),
+    } : row));
     setMeasurementDirty(true);
     setCalculation(null);
   }
 
-  function applyMapMeasurements(result: {
-    polygons: Array<{ points: [number, number][]; squareFeet: number; perimeterFeet: number }>;
-    lines: Array<{ points: [number, number][]; feet: number }>;
-  }) {
-    const components = (selectedProfile?.rules as { components?: DraftComponent[] } | undefined)?.components ?? [];
-    const areaComponent = components.find(component => component.kind === "area");
-    const lengthComponent = components.find(component => component.kind === "length");
-    const currentAreaCategory = entries.find(entry => entry.kind === "area" && entry.category.trim())?.category;
-    const currentLengthCategory = entries.find(entry => entry.kind === "length" && entry.category.trim())?.category;
-    const areaUnit = areaComponent?.unit ?? "sq_ft";
-    const lengthUnit = lengthComponent?.unit ?? "ft";
-    const areaDivisor = areaUnit === "acre" ? 43560 : areaUnit === "sq_yd" ? 9 : 1;
-    const lengthDivisor = lengthUnit === "yd" ? 3 : lengthUnit === "mile" ? 5280 : 1;
-    const nextEntries: Entry[] = [
-      ...result.polygons.map((area, index) => ({
-        label: `Aerial area ${index + 1}`,
-        category: areaComponent?.measurementCategory ?? currentAreaCategory ?? "",
-        kind: "area" as const,
-        quantity: Number((area.squareFeet / areaDivisor).toFixed(2)),
-        unit: areaUnit as Entry["unit"],
-        notes: aerialMapGeometryNote("area", area.points),
-      })),
-      ...result.lines.map((line, index) => ({
-        label: `Aerial length ${index + 1}`,
-        category: lengthComponent?.measurementCategory ?? currentLengthCategory ?? "",
-        kind: "length" as const,
-        quantity: Number((line.feet / lengthDivisor).toFixed(2)),
-        unit: lengthUnit as Entry["unit"],
-        notes: aerialMapGeometryNote("length", line.points),
-      })),
-    ];
+  function applyMapMeasurements(result: AerialMapResult) {
     setEntries(current => [
-      ...current.filter(entry => !entry.notes?.startsWith("aerial-map-geometry:")),
-      ...nextEntries,
+      ...current.filter(entry => !entry.geometry && !entry.notes?.startsWith("aerial-map-geometry:")),
+      ...result,
     ]);
     setMeasurementSource("manual");
-    setMeasurementNotes(current => current.includes("Aerial map estimate")
-      ? current
-      : [current, "Aerial map estimate; verify measurements on site."].filter(Boolean).join("\n"));
     setMeasurementDirty(true);
     setCalculation(null);
   }
@@ -656,6 +655,7 @@ export default function AerialQuoteManual() {
         notes: measurementNotes || null,
       });
       await refreshRevisions(propertyId);
+      setEntries(created.entries);
       setRevisionId(created.id);
       setCalculation(null);
       setMeasurementDirty(false);
@@ -912,6 +912,9 @@ export default function AerialQuoteManual() {
 
   function changeMeasurementSource(source: "manual" | "on_site") {
     setMeasurementSource(source);
+    setEntries(current => current.map(entry => entry.geometry || entry.measurementMethod === "map_trace"
+      ? entry
+      : { ...entry, measurementMethod: source, measuredAt: entry.measuredAt ?? new Date().toISOString() }));
     setMeasurementDirty(true);
     setCalculation(null);
   }
@@ -1142,8 +1145,15 @@ export default function AerialQuoteManual() {
             address={mapAddress}
             propertyLabel={mapPropertyLabel}
             associationLabel={mapAssociationLabel}
+            propertyId={propertyId}
+            businessId={businessId ?? null}
             autoLocateKey={propertyId ? String(propertyId) : prospectId ? `prospect-${prospectId}` : ""}
-            savedGeometryJson={mapGeometryJson}
+            entries={entries}
+            measurementCategories={[...new Set(profiles.flatMap(profile =>
+              ((profile.rules as { components?: DraftComponent[] })?.components ?? [])
+                .map(component => component.measurementCategory)
+                .filter((category): category is string => Boolean(category)),
+            ))]}
             onApply={applyMapMeasurements}
           />
         </section>
@@ -1164,6 +1174,8 @@ export default function AerialQuoteManual() {
             selectedRevision={selectedRevision}
             revisionsForPropertyId={revisionsForPropertyId}
             propertyId={propertyId}
+            referenceDocuments={referenceDocuments}
+            referenceDocumentsError={referenceDocumentsError}
             groupedQuantities={groupedQuantities}
             measurementNotes={measurementNotes}
             busy={busy}

@@ -4172,6 +4172,48 @@ export const listPropertyMeasurementRevisionsResponseEntriesItemCategoryMax = 80
 
 export const listPropertyMeasurementRevisionsResponseEntriesItemQuantityMin = 0;
 
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemItemMin = 2;
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemItemMax = 2;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemMin = 4;
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemMax = 101;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesMax = 1;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesItemMin = 2;
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesItemMax = 2;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesMin = 2;
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesMax = 256;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemColorRegExp =
+  new RegExp("^#[0-9a-fA-F]{6}$");
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryProviderMax = 120;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemGeometryLayerMax = 400;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureDatesItemRegExp =
+  new RegExp("^\\d{4}-\\d{2}-\\d{2}$");
+export const listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureDatesMax = 2048;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureYearsItemRegExp =
+  new RegExp("^[0-9]{4}$");
+export const listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureYearsMax = 16;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemSourceResolutionMax = 80;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemImageryCollectionPeriodMax = 40;
+
+export const listPropertyMeasurementRevisionsResponseEntriesItemSourceVerifiedAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const listPropertyMeasurementRevisionsResponseEntriesItemMeasuredAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const listPropertyMeasurementRevisionsResponseEntriesItemPerimeterQuantityMin = 0;
+
 export const ListPropertyMeasurementRevisionsResponseItem = zod.object({
   id: zod.number(),
   propertyId: zod.number(),
@@ -4179,6 +4221,7 @@ export const ListPropertyMeasurementRevisionsResponseItem = zod.object({
   source: zod.enum(["manual", "on_site"]),
   entries: zod.array(
     zod.object({
+      id: zod.string().uuid().optional(),
       label: zod
         .string()
         .min(1)
@@ -4201,6 +4244,144 @@ export const ListPropertyMeasurementRevisionsResponseItem = zod.object({
         "item",
         "hour",
       ]),
+      role: zod.enum(["property_boundary", "service_region"]).optional(),
+      geometry: zod
+        .union([
+          zod.object({
+            type: zod.enum(["Polygon"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(
+                    zod
+                      .array(zod.number())
+                      .min(
+                        listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemItemMin,
+                      )
+                      .max(
+                        listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemItemMax,
+                      ),
+                  )
+                  .min(
+                    listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemMin,
+                  )
+                  .max(
+                    listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesItemMax,
+                  ),
+              )
+              .min(1)
+              .max(
+                listPropertyMeasurementRevisionsResponseEntriesItemGeometryOneCoordinatesMax,
+              ),
+          }),
+          zod.object({
+            type: zod.enum(["LineString"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(zod.number())
+                  .min(
+                    listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesItemMin,
+                  )
+                  .max(
+                    listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesItemMax,
+                  ),
+              )
+              .min(
+                listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesMin,
+              )
+              .max(
+                listPropertyMeasurementRevisionsResponseEntriesItemGeometryTwoCoordinatesMax,
+              ),
+          }),
+        ])
+        .optional(),
+      color: zod
+        .string()
+        .regex(listPropertyMeasurementRevisionsResponseEntriesItemColorRegExp)
+        .optional(),
+      measurementMethod: zod
+        .enum(["manual", "on_site", "map_trace"])
+        .optional(),
+      geometryMethod: zod
+        .enum(["map_drawn", "manual", "uploaded_reference"])
+        .optional(),
+      referenceDocumentId: zod.string().uuid().optional(),
+      geometrySource: zod.enum(["ky_phase3", "indiana_current_cc0"]).optional(),
+      geometryProvider: zod
+        .string()
+        .min(1)
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemGeometryProviderMax,
+        )
+        .optional(),
+      geometryLayer: zod
+        .string()
+        .min(1)
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemGeometryLayerMax,
+        )
+        .optional(),
+      imageryCaptureDates: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureDatesItemRegExp,
+            ),
+        )
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureDatesMax,
+        )
+        .optional(),
+      imageryCaptureDateStatus: zod.enum(["known", "unknown"]).optional(),
+      imageryCaptureYears: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureYearsItemRegExp,
+            ),
+        )
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemImageryCaptureYearsMax,
+        )
+        .optional(),
+      sourceResolution: zod
+        .string()
+        .min(1)
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemSourceResolutionMax,
+        )
+        .optional(),
+      imageryCollectionPeriod: zod
+        .string()
+        .max(
+          listPropertyMeasurementRevisionsResponseEntriesItemImageryCollectionPeriodMax,
+        )
+        .optional(),
+      sourceEligibility: zod
+        .enum(["verified_for_geometry", "reference_only"])
+        .optional(),
+      sourceVerifiedAt: zod
+        .string()
+        .regex(
+          listPropertyMeasurementRevisionsResponseEntriesItemSourceVerifiedAtRegExp,
+        )
+        .optional(),
+      measuredAt: zod
+        .string()
+        .regex(
+          listPropertyMeasurementRevisionsResponseEntriesItemMeasuredAtRegExp,
+        )
+        .optional(),
+      perimeterQuantity: zod
+        .number()
+        .min(
+          listPropertyMeasurementRevisionsResponseEntriesItemPerimeterQuantityMin,
+        )
+        .optional(),
+      perimeterUnit: zod.enum(["ft"]).optional(),
       notes: zod.string().nullish(),
     }),
   ),
@@ -4224,12 +4405,55 @@ export const createPropertyMeasurementRevisionBodyEntriesItemCategoryMax = 80;
 
 export const createPropertyMeasurementRevisionBodyEntriesItemQuantityMin = 0;
 
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemItemMin = 2;
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemItemMax = 2;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemMin = 4;
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemMax = 101;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesMax = 1;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesItemMin = 2;
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesItemMax = 2;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesMin = 2;
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesMax = 256;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemColorRegExp =
+  new RegExp("^#[0-9a-fA-F]{6}$");
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryProviderMax = 120;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemGeometryLayerMax = 400;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureDatesItemRegExp =
+  new RegExp("^\\d{4}-\\d{2}-\\d{2}$");
+export const createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureDatesMax = 2048;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureYearsItemRegExp =
+  new RegExp("^[0-9]{4}$");
+export const createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureYearsMax = 16;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemSourceResolutionMax = 80;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemImageryCollectionPeriodMax = 40;
+
+export const createPropertyMeasurementRevisionBodyEntriesItemSourceVerifiedAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const createPropertyMeasurementRevisionBodyEntriesItemMeasuredAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const createPropertyMeasurementRevisionBodyEntriesItemPerimeterQuantityMin = 0;
+
 export const CreatePropertyMeasurementRevisionBody = zod.object({
   businessId: zod.number(),
   source: zod.enum(["manual", "on_site"]),
   entries: zod
     .array(
       zod.object({
+        id: zod.string().uuid().optional(),
         label: zod
           .string()
           .min(1)
@@ -4252,11 +4476,614 @@ export const CreatePropertyMeasurementRevisionBody = zod.object({
           "item",
           "hour",
         ]),
+        role: zod.enum(["property_boundary", "service_region"]).optional(),
+        geometry: zod
+          .union([
+            zod.object({
+              type: zod.enum(["Polygon"]),
+              coordinates: zod
+                .array(
+                  zod
+                    .array(
+                      zod
+                        .array(zod.number())
+                        .min(
+                          createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemItemMin,
+                        )
+                        .max(
+                          createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemItemMax,
+                        ),
+                    )
+                    .min(
+                      createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemMin,
+                    )
+                    .max(
+                      createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesItemMax,
+                    ),
+                )
+                .min(1)
+                .max(
+                  createPropertyMeasurementRevisionBodyEntriesItemGeometryOneCoordinatesMax,
+                ),
+            }),
+            zod.object({
+              type: zod.enum(["LineString"]),
+              coordinates: zod
+                .array(
+                  zod
+                    .array(zod.number())
+                    .min(
+                      createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesItemMin,
+                    )
+                    .max(
+                      createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesItemMax,
+                    ),
+                )
+                .min(
+                  createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesMin,
+                )
+                .max(
+                  createPropertyMeasurementRevisionBodyEntriesItemGeometryTwoCoordinatesMax,
+                ),
+            }),
+          ])
+          .optional(),
+        color: zod
+          .string()
+          .regex(createPropertyMeasurementRevisionBodyEntriesItemColorRegExp)
+          .optional(),
+        measurementMethod: zod
+          .enum(["manual", "on_site", "map_trace"])
+          .optional(),
+        geometryMethod: zod
+          .enum(["map_drawn", "manual", "uploaded_reference"])
+          .optional(),
+        referenceDocumentId: zod.string().uuid().optional(),
+        geometrySource: zod
+          .enum(["ky_phase3", "indiana_current_cc0"])
+          .optional(),
+        geometryProvider: zod
+          .string()
+          .min(1)
+          .max(
+            createPropertyMeasurementRevisionBodyEntriesItemGeometryProviderMax,
+          )
+          .optional(),
+        geometryLayer: zod
+          .string()
+          .min(1)
+          .max(createPropertyMeasurementRevisionBodyEntriesItemGeometryLayerMax)
+          .optional(),
+        imageryCaptureDates: zod
+          .array(
+            zod
+              .string()
+              .regex(
+                createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureDatesItemRegExp,
+              ),
+          )
+          .max(
+            createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureDatesMax,
+          )
+          .optional(),
+        imageryCaptureDateStatus: zod.enum(["known", "unknown"]).optional(),
+        imageryCaptureYears: zod
+          .array(
+            zod
+              .string()
+              .regex(
+                createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureYearsItemRegExp,
+              ),
+          )
+          .max(
+            createPropertyMeasurementRevisionBodyEntriesItemImageryCaptureYearsMax,
+          )
+          .optional(),
+        sourceResolution: zod
+          .string()
+          .min(1)
+          .max(
+            createPropertyMeasurementRevisionBodyEntriesItemSourceResolutionMax,
+          )
+          .optional(),
+        imageryCollectionPeriod: zod
+          .string()
+          .max(
+            createPropertyMeasurementRevisionBodyEntriesItemImageryCollectionPeriodMax,
+          )
+          .optional(),
+        sourceEligibility: zod
+          .enum(["verified_for_geometry", "reference_only"])
+          .optional(),
+        sourceVerifiedAt: zod
+          .string()
+          .regex(
+            createPropertyMeasurementRevisionBodyEntriesItemSourceVerifiedAtRegExp,
+          )
+          .optional(),
+        measuredAt: zod
+          .string()
+          .regex(
+            createPropertyMeasurementRevisionBodyEntriesItemMeasuredAtRegExp,
+          )
+          .optional(),
+        perimeterQuantity: zod
+          .number()
+          .min(
+            createPropertyMeasurementRevisionBodyEntriesItemPerimeterQuantityMin,
+          )
+          .optional(),
+        perimeterUnit: zod.enum(["ft"]).optional(),
         notes: zod.string().nullish(),
       }),
     )
     .min(1),
   notes: zod.string().nullish(),
+});
+
+/**
+ * @summary Verify imagery eligibility or validate a map-drawn measurement
+ */
+export const ValidatePropertyMeasurementGeometryParams = zod.object({
+  propertyId: zod.coerce.number(),
+});
+
+export const validatePropertyMeasurementGeometryBodyPointMin = 2;
+export const validatePropertyMeasurementGeometryBodyPointMax = 2;
+
+export const validatePropertyMeasurementGeometryBodyEntryLabelMax = 120;
+
+export const validatePropertyMeasurementGeometryBodyEntryCategoryMax = 80;
+
+export const validatePropertyMeasurementGeometryBodyEntryQuantityMin = 0;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemItemMin = 2;
+export const validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemItemMax = 2;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemMin = 4;
+export const validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemMax = 101;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesMax = 1;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesItemMin = 2;
+export const validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesItemMax = 2;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesMin = 2;
+export const validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesMax = 256;
+
+export const validatePropertyMeasurementGeometryBodyEntryColorRegExp =
+  new RegExp("^#[0-9a-fA-F]{6}$");
+export const validatePropertyMeasurementGeometryBodyEntryGeometryProviderMax = 120;
+
+export const validatePropertyMeasurementGeometryBodyEntryGeometryLayerMax = 400;
+
+export const validatePropertyMeasurementGeometryBodyEntryImageryCaptureDatesItemRegExp =
+  new RegExp("^\\d{4}-\\d{2}-\\d{2}$");
+export const validatePropertyMeasurementGeometryBodyEntryImageryCaptureDatesMax = 2048;
+
+export const validatePropertyMeasurementGeometryBodyEntryImageryCaptureYearsItemRegExp =
+  new RegExp("^[0-9]{4}$");
+export const validatePropertyMeasurementGeometryBodyEntryImageryCaptureYearsMax = 16;
+
+export const validatePropertyMeasurementGeometryBodyEntrySourceResolutionMax = 80;
+
+export const validatePropertyMeasurementGeometryBodyEntryImageryCollectionPeriodMax = 40;
+
+export const validatePropertyMeasurementGeometryBodyEntrySourceVerifiedAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const validatePropertyMeasurementGeometryBodyEntryMeasuredAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const validatePropertyMeasurementGeometryBodyEntryPerimeterQuantityMin = 0;
+
+export const ValidatePropertyMeasurementGeometryBody = zod.object({
+  businessId: zod.number(),
+  geometrySource: zod.enum(["ky_phase3", "indiana_current_cc0"]),
+  point: zod
+    .array(zod.number())
+    .min(validatePropertyMeasurementGeometryBodyPointMin)
+    .max(validatePropertyMeasurementGeometryBodyPointMax)
+    .optional(),
+  entry: zod
+    .object({
+      id: zod.string().uuid().optional(),
+      label: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryBodyEntryLabelMax),
+      category: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryBodyEntryCategoryMax),
+      kind: zod.enum(["area", "length", "count"]),
+      quantity: zod
+        .number()
+        .min(validatePropertyMeasurementGeometryBodyEntryQuantityMin),
+      unit: zod.enum([
+        "sq_ft",
+        "acre",
+        "sq_yd",
+        "ft",
+        "yd",
+        "mile",
+        "item",
+        "hour",
+      ]),
+      role: zod.enum(["property_boundary", "service_region"]).optional(),
+      geometry: zod
+        .union([
+          zod.object({
+            type: zod.enum(["Polygon"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(
+                    zod
+                      .array(zod.number())
+                      .min(
+                        validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemItemMin,
+                      )
+                      .max(
+                        validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemItemMax,
+                      ),
+                  )
+                  .min(
+                    validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemMin,
+                  )
+                  .max(
+                    validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesItemMax,
+                  ),
+              )
+              .min(1)
+              .max(
+                validatePropertyMeasurementGeometryBodyEntryGeometryOneCoordinatesMax,
+              ),
+          }),
+          zod.object({
+            type: zod.enum(["LineString"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(zod.number())
+                  .min(
+                    validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesItemMin,
+                  )
+                  .max(
+                    validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesItemMax,
+                  ),
+              )
+              .min(
+                validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesMin,
+              )
+              .max(
+                validatePropertyMeasurementGeometryBodyEntryGeometryTwoCoordinatesMax,
+              ),
+          }),
+        ])
+        .optional(),
+      color: zod
+        .string()
+        .regex(validatePropertyMeasurementGeometryBodyEntryColorRegExp)
+        .optional(),
+      measurementMethod: zod
+        .enum(["manual", "on_site", "map_trace"])
+        .optional(),
+      geometryMethod: zod
+        .enum(["map_drawn", "manual", "uploaded_reference"])
+        .optional(),
+      referenceDocumentId: zod.string().uuid().optional(),
+      geometrySource: zod.enum(["ky_phase3", "indiana_current_cc0"]).optional(),
+      geometryProvider: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryBodyEntryGeometryProviderMax)
+        .optional(),
+      geometryLayer: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryBodyEntryGeometryLayerMax)
+        .optional(),
+      imageryCaptureDates: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              validatePropertyMeasurementGeometryBodyEntryImageryCaptureDatesItemRegExp,
+            ),
+        )
+        .max(validatePropertyMeasurementGeometryBodyEntryImageryCaptureDatesMax)
+        .optional(),
+      imageryCaptureDateStatus: zod.enum(["known", "unknown"]).optional(),
+      imageryCaptureYears: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              validatePropertyMeasurementGeometryBodyEntryImageryCaptureYearsItemRegExp,
+            ),
+        )
+        .max(validatePropertyMeasurementGeometryBodyEntryImageryCaptureYearsMax)
+        .optional(),
+      sourceResolution: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryBodyEntrySourceResolutionMax)
+        .optional(),
+      imageryCollectionPeriod: zod
+        .string()
+        .max(
+          validatePropertyMeasurementGeometryBodyEntryImageryCollectionPeriodMax,
+        )
+        .optional(),
+      sourceEligibility: zod
+        .enum(["verified_for_geometry", "reference_only"])
+        .optional(),
+      sourceVerifiedAt: zod
+        .string()
+        .regex(
+          validatePropertyMeasurementGeometryBodyEntrySourceVerifiedAtRegExp,
+        )
+        .optional(),
+      measuredAt: zod
+        .string()
+        .regex(validatePropertyMeasurementGeometryBodyEntryMeasuredAtRegExp)
+        .optional(),
+      perimeterQuantity: zod
+        .number()
+        .min(validatePropertyMeasurementGeometryBodyEntryPerimeterQuantityMin)
+        .optional(),
+      perimeterUnit: zod.enum(["ft"]).optional(),
+      notes: zod.string().nullish(),
+    })
+    .optional(),
+});
+
+export const validatePropertyMeasurementGeometryResponseImageryCaptureDatesItemRegExp =
+  new RegExp("^\\d{4}-\\d{2}-\\d{2}$");
+export const validatePropertyMeasurementGeometryResponseImageryCaptureYearsItemRegExp =
+  new RegExp("^[0-9]{4}$");
+export const validatePropertyMeasurementGeometryResponseSourceVerifiedAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const validatePropertyMeasurementGeometryResponseEntryLabelMax = 120;
+
+export const validatePropertyMeasurementGeometryResponseEntryCategoryMax = 80;
+
+export const validatePropertyMeasurementGeometryResponseEntryQuantityMin = 0;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemItemMin = 2;
+export const validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemItemMax = 2;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemMin = 4;
+export const validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemMax = 101;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesMax = 1;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesItemMin = 2;
+export const validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesItemMax = 2;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesMin = 2;
+export const validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesMax = 256;
+
+export const validatePropertyMeasurementGeometryResponseEntryColorRegExp =
+  new RegExp("^#[0-9a-fA-F]{6}$");
+export const validatePropertyMeasurementGeometryResponseEntryGeometryProviderMax = 120;
+
+export const validatePropertyMeasurementGeometryResponseEntryGeometryLayerMax = 400;
+
+export const validatePropertyMeasurementGeometryResponseEntryImageryCaptureDatesItemRegExp =
+  new RegExp("^\\d{4}-\\d{2}-\\d{2}$");
+export const validatePropertyMeasurementGeometryResponseEntryImageryCaptureDatesMax = 2048;
+
+export const validatePropertyMeasurementGeometryResponseEntryImageryCaptureYearsItemRegExp =
+  new RegExp("^[0-9]{4}$");
+export const validatePropertyMeasurementGeometryResponseEntryImageryCaptureYearsMax = 16;
+
+export const validatePropertyMeasurementGeometryResponseEntrySourceResolutionMax = 80;
+
+export const validatePropertyMeasurementGeometryResponseEntryImageryCollectionPeriodMax = 40;
+
+export const validatePropertyMeasurementGeometryResponseEntrySourceVerifiedAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const validatePropertyMeasurementGeometryResponseEntryMeasuredAtRegExp =
+  new RegExp(
+    "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$",
+  );
+export const validatePropertyMeasurementGeometryResponseEntryPerimeterQuantityMin = 0;
+
+export const ValidatePropertyMeasurementGeometryResponse = zod.object({
+  geometrySource: zod.enum(["ky_phase3", "indiana_current_cc0"]),
+  geometryProvider: zod.string(),
+  geometryLayer: zod.string(),
+  imageryCaptureDates: zod.array(
+    zod
+      .string()
+      .regex(
+        validatePropertyMeasurementGeometryResponseImageryCaptureDatesItemRegExp,
+      ),
+  ),
+  imageryCaptureDateStatus: zod.enum(["known", "unknown"]),
+  imageryCaptureYears: zod.array(
+    zod
+      .string()
+      .regex(
+        validatePropertyMeasurementGeometryResponseImageryCaptureYearsItemRegExp,
+      ),
+  ),
+  sourceResolution: zod.string().nullish(),
+  imageryCollectionPeriod: zod.string(),
+  sourceEligibility: zod.enum(["verified_for_geometry"]),
+  sourceVerifiedAt: zod
+    .string()
+    .regex(validatePropertyMeasurementGeometryResponseSourceVerifiedAtRegExp),
+  entry: zod
+    .object({
+      id: zod.string().uuid().optional(),
+      label: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryResponseEntryLabelMax),
+      category: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryResponseEntryCategoryMax),
+      kind: zod.enum(["area", "length", "count"]),
+      quantity: zod
+        .number()
+        .min(validatePropertyMeasurementGeometryResponseEntryQuantityMin),
+      unit: zod.enum([
+        "sq_ft",
+        "acre",
+        "sq_yd",
+        "ft",
+        "yd",
+        "mile",
+        "item",
+        "hour",
+      ]),
+      role: zod.enum(["property_boundary", "service_region"]).optional(),
+      geometry: zod
+        .union([
+          zod.object({
+            type: zod.enum(["Polygon"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(
+                    zod
+                      .array(zod.number())
+                      .min(
+                        validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemItemMin,
+                      )
+                      .max(
+                        validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemItemMax,
+                      ),
+                  )
+                  .min(
+                    validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemMin,
+                  )
+                  .max(
+                    validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesItemMax,
+                  ),
+              )
+              .min(1)
+              .max(
+                validatePropertyMeasurementGeometryResponseEntryGeometryOneCoordinatesMax,
+              ),
+          }),
+          zod.object({
+            type: zod.enum(["LineString"]),
+            coordinates: zod
+              .array(
+                zod
+                  .array(zod.number())
+                  .min(
+                    validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesItemMin,
+                  )
+                  .max(
+                    validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesItemMax,
+                  ),
+              )
+              .min(
+                validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesMin,
+              )
+              .max(
+                validatePropertyMeasurementGeometryResponseEntryGeometryTwoCoordinatesMax,
+              ),
+          }),
+        ])
+        .optional(),
+      color: zod
+        .string()
+        .regex(validatePropertyMeasurementGeometryResponseEntryColorRegExp)
+        .optional(),
+      measurementMethod: zod
+        .enum(["manual", "on_site", "map_trace"])
+        .optional(),
+      geometryMethod: zod
+        .enum(["map_drawn", "manual", "uploaded_reference"])
+        .optional(),
+      referenceDocumentId: zod.string().uuid().optional(),
+      geometrySource: zod.enum(["ky_phase3", "indiana_current_cc0"]).optional(),
+      geometryProvider: zod
+        .string()
+        .min(1)
+        .max(
+          validatePropertyMeasurementGeometryResponseEntryGeometryProviderMax,
+        )
+        .optional(),
+      geometryLayer: zod
+        .string()
+        .min(1)
+        .max(validatePropertyMeasurementGeometryResponseEntryGeometryLayerMax)
+        .optional(),
+      imageryCaptureDates: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              validatePropertyMeasurementGeometryResponseEntryImageryCaptureDatesItemRegExp,
+            ),
+        )
+        .max(
+          validatePropertyMeasurementGeometryResponseEntryImageryCaptureDatesMax,
+        )
+        .optional(),
+      imageryCaptureDateStatus: zod.enum(["known", "unknown"]).optional(),
+      imageryCaptureYears: zod
+        .array(
+          zod
+            .string()
+            .regex(
+              validatePropertyMeasurementGeometryResponseEntryImageryCaptureYearsItemRegExp,
+            ),
+        )
+        .max(
+          validatePropertyMeasurementGeometryResponseEntryImageryCaptureYearsMax,
+        )
+        .optional(),
+      sourceResolution: zod
+        .string()
+        .min(1)
+        .max(
+          validatePropertyMeasurementGeometryResponseEntrySourceResolutionMax,
+        )
+        .optional(),
+      imageryCollectionPeriod: zod
+        .string()
+        .max(
+          validatePropertyMeasurementGeometryResponseEntryImageryCollectionPeriodMax,
+        )
+        .optional(),
+      sourceEligibility: zod
+        .enum(["verified_for_geometry", "reference_only"])
+        .optional(),
+      sourceVerifiedAt: zod
+        .string()
+        .regex(
+          validatePropertyMeasurementGeometryResponseEntrySourceVerifiedAtRegExp,
+        )
+        .optional(),
+      measuredAt: zod
+        .string()
+        .regex(validatePropertyMeasurementGeometryResponseEntryMeasuredAtRegExp)
+        .optional(),
+      perimeterQuantity: zod
+        .number()
+        .min(
+          validatePropertyMeasurementGeometryResponseEntryPerimeterQuantityMin,
+        )
+        .optional(),
+      perimeterUnit: zod.enum(["ft"]).optional(),
+      notes: zod.string().nullish(),
+    })
+    .nullable(),
 });
 
 /**

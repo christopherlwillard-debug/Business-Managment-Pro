@@ -1,20 +1,20 @@
 # BuildPro — Property Measurement & Takeoff Architecture
 
-**Status:** Architecture proposal; documentation only, not approved for implementation
+**Status:** Approved implementation design; development work in progress (production excluded)
 **Prepared:** 2026-11-19
 **Scope:** Repository-verified review of the existing CRM, property, measurement, Aerial Quote, estimate, file-storage, and map paths. No database or production access was used.
 
 ## 1. Executive summary
 
-BuildPro already has the right central property record and a reusable measurement/estimate path. A property belongs to a business and may be linked to a client, a prospect, or both. `property_measurement_revisions` is the existing append-only history; `estimates` and its quote-event system own quotes and customer authorization. Client and prospect profiles already surface property and quote information. Aerial Quote now has server-persisted Work in Progress estimates and a multi-service selection path that recalculates each selected service from its saved pricing-profile version on the server.
+BuildPro already has the right central property record and reusable measurement/estimate path. A property belongs to a business and may be linked to a client, a prospect, or both. `property_measurement_revisions` is the existing append-only history; `estimates` and its quote-event system own quotes and customer authorization. Client and prospect profiles already surface property and quote information. Aerial Quote has server-persisted Work in Progress estimates and multi-service selection, with each service calculated from its saved pricing-profile version on the server.
 
-The live map has advanced since the earlier manual-first Aerial Quote audit. The current page includes Leaflet, area and length drawing, Turf-based client calculations, Esri imagery plus configured Kentucky/Indiana/Illinois layers, an OpenStreetMap street option, address geocoding, and an Overpass boundary lookup. However, the map currently represents every polygon as a generic measured area. It has no distinct, non-billable whole-property boundary, named/category measurement layers, visibility toggles, or map-layer-to-measurement selection. Geometry is serialized into the existing entry `notes` string rather than represented by a typed geometry field. The browser supplies calculated quantities; the server-side quote engine validates and prices those numeric quantities but does not recompute them from coordinates.
+The approved implementation extends the existing JSONB revision entries with structured polygon/line geometry, a non-billable property-boundary role, per-feature labels/categories/colors, and server-authored imagery provenance: provider, exact source/layer, explicit capture-date status, capture years, source resolution when available, measurement date, geometry method, eligibility, and verification time. The server validates and recalculates geometry-derived quantities. A permission-checked server preflight verifies the exact active layer before drawing; finished outlines and revision saves are checked again. Unverified imagery stays view-only with no automatic fallback. Client and prospect property surfaces reuse the saved revisions and render a read-only map inventory. No new measurement, document, property, estimate, or quote system is introduced.
 
-**Recommendation:** Keep `properties` and `property_measurement_revisions` as the sources of truth for properties and measurement history. Evolve each revision’s JSONB entries into a backward-compatible, validated, structured takeoff snapshot containing both the whole-property boundary and separate area/linear features. Recalculate geometry on the server before a measurement can be used for a quote. Do not add a second map, property, estimate, quote, or measurement system. Continue to use the existing estimate/WIP/Quote Center lifecycle and preserve exact profile versions and revision identity.
+**Decision:** Keep `properties` and `property_measurement_revisions` as the sources of truth for properties and measurement history. Revision JSONB entries are the backward-compatible, validated takeoff snapshot for the whole-property boundary and separate area/linear features. The server validates geometry and derives its quantities before revision storage; only server-saved revision entries and saved pricing-profile versions feed estimate calculations. Continue to use the existing estimate/WIP/Quote Center lifecycle and preserve exact profile versions and revision identity.
 
-Property reference files are different: object storage exists, but there is no property-document metadata/relationship or property-scoped file authorization path. The proposal is one narrowly scoped `property_reference_documents` table only if independent document listing, metadata, and property-permission checks are required. This is a justified candidate, not approval to add it. Compare it against a property JSONB field during the implementation architecture gate, and obtain explicit approval before any schema change.
+Property reference files already use `properties.reference_documents` for metadata and private Object Storage for bytes. The shared profile panel lists, renames, archives, and opens those files after property-scoped permission checks. Archived metadata and bytes are retained; prospect conversion keeps the same property and document manifest. No document table or new storage subsystem is needed.
 
-The current map providers and map code must not be changed as part of this proposal. The source names and attributions are visible in code, but repository inspection does not verify the legal terms for saved commercial takeoff geometry. Any provider/license review or provider change is a separate approval gate. The existing architecture decision ADR-035 still states that map imagery and geometry require verified access and written measurement/storage rights; the present source code has moved beyond that stated boundary. This proposal records that mismatch rather than silently amending the decision.
+No map provider, endpoint, credential, or subscription was changed. Official source terms were checked for the exact configured Kentucky and Indiana imagery layers. The Kentucky Phase 3 layer is eligible only for Kentucky properties whose sampled geometry points intersect the exact imagery footprint layer; Indiana geometry is eligible only after the active ImageServer confirms every sampled point and records its visible catalog capture years. Server outages or uncovered samples block saving. Esri current imagery, OpenStreetMap imagery/detected outlines, and Illinois imagery remain view-only for saving geometry. A failed state layer never falls back to another provider. Google restrictions and ADR-035 remain in force; no Google imagery is introduced. Manual/on-site numeric measurements remain available regardless of imagery eligibility.
 
 ## 2. Verified current architecture
 
@@ -24,14 +24,14 @@ The current map providers and map code must not be changed as part of this propo
 |---|---|---|
 | Property | `properties` | Business-owned row with optional `client_id` and `prospect_id`, label, postal address, notes, timestamps. It has no dedicated boundary or coordinate columns. `properties.ts:9-24`. |
 | Saved measurement history | `property_measurement_revisions` | One property reference, positive sequential revision, source (`manual` or `on_site`), JSONB `entries`, notes, author and timestamp. Unique by property/revision. `property-measurement-revisions.ts:7-21`. |
-| Measurement entry contract | `MeasurementEntry` and generated API Zod contract | Typed fields are label, category, kind, quantity, unit and notes. There is no typed geometry, layer ID, feature role, color, or measurement-date field. `aerial-quote-engine.ts:4-11`; generated `api.ts:4227-4260`. |
+| Measurement entry contract | `MeasurementEntry` and generated API Zod contract | Backward-compatible JSONB entries carry optional feature ID/role, Polygon or LineString geometry, color, geometry method, measurement date, exact imagery provenance/resolution/date status, reference-document ID, and perimeter quantity/unit. Legacy numeric entries remain readable and unchanged. |
 | Pricing | `service_pricing_profile_versions` | Business/service/version keyed rules; each version is retained. `service-pricing-profile-versions.ts:6-19`. |
 | Estimate / quote | `estimates` plus `estimate_quote_events` | Estimate owns line items, customer/property/business links and calculation snapshot. Quote events own frozen quote revisions, delivery, customer decisions and separate work-authorization history. `estimates.ts:10-42`; System Registry → Estimates. |
 | Aerial Quote Work in Progress | Existing `estimates` rows with the WIP template | Server saves and updates one existing WIP row by ID, rejects rows with quote history, and prepares that same row as a standard Aerial Quote draft. It is separated from customer-ready quote states until completion. `aerial-quote.ts:800-852,854-914`; System Registry → Aerial Quote. |
 | Client | `clients` | Customer record. Multiple properties are queried by client ID from the shared property list route. |
 | Prospect | `prospects` | CRM record. Prospect detail returns its associated properties and estimates. The current prospect drawer displays saved properties and quote history. `prospects.ts:335-365`; `ProspectDrawer.tsx:1060-1097`. |
-| Property files | Object Storage plus upload/download routes | Generic file upload and private object serving exist, but there is no property-specific metadata association or property-permission check for arbitrary document objects. `uploads.ts:8-32`; `storage.ts:43-63,75-98,100-153,162-183,218-220`. |
-| Map and geometry | `AerialQuoteMap.tsx`, map utilities, geometry helper | Active map drawing is part of the current Aerial Quote page. Current map state is area/line arrays, not durable named measurement layers. Area/length arithmetic runs in browser Turf helpers. |
+| Property files | `properties.reference_documents` plus private Object Storage | Property-scoped metadata and access are reused. Bytes remain private, reads recheck property view access, management requires manage permission, and archive retains the records and files. No separate document table exists. |
+| Map and geometry | `AerialQuoteMap.tsx`, map utilities, API geometry engine | Structured geometry is stored inside immutable revision entries. The map displays categories/layers and keeps view-only sources from being saved. The server validates geometry and recalculates area, perimeter, and length. |
 
 ### 2.2 Current relationships
 
@@ -44,7 +44,7 @@ businesses
        ├── optional prospect_id
        ├── property_business_access (same-legal-business grants)
        ├── property_measurement_revisions (append-only)
-       │    └── JSONB entries (current numeric entries; map geometry in notes)
+        │    └── JSONB entries (legacy numeric and new structured features)
        └── estimates (property_id; exact measurement/profile references in snapshot)
             └── estimate_quote_events (frozen quote decisions and authorization)
 
@@ -63,33 +63,34 @@ An estimate can link to a property, client and prospect. Aerial Quote stores the
 
 - `ClientProfileDrawer.tsx:29-30,580-587` exposes Properties and Quotes tabs.
 - `ClientPropertiesQuotes.tsx:57-70` obtains properties and their measurement revisions through the Aerial Quote APIs.
-- The Properties tab supports multiple properties, revision history, reuse for separate service estimates, and a Measure & Quote link (`ClientPropertiesQuotes.tsx:177-249`).
+- The Properties tab supports multiple properties, immutable revision history, a map/inventory preview, property quote history, and separate Measure Property / Build Quote actions.
 - Quote history is linked back to a property when an estimate has `propertyId` (`ClientPropertiesQuotes.tsx:398-464`).
 
 **Prospect Profile**
 
 - `prospects.ts:348-365` returns property and estimate lists in prospect detail.
 - `ProspectDrawer.tsx:1060-1097` renders the property and quote history, with a route back to Aerial Quote for a property.
-- The property section is an existing partial surface, not yet the full property inventory workspace requested here.
+- The property section now opens a reusable saved-revision map/inventory preview alongside property documents and property-specific quote history.
 
 **Aerial Quote**
 
 - The live entry page `AerialQuote.tsx` re-exports `AerialQuoteManual.tsx`. The manual page imports and renders `AerialQuoteMap` (`AerialQuote.tsx:1`; `AerialQuoteManual.tsx:1-17,1132-1149`).
-- `AerialQuoteMap` draws multiple polygons and lines, locates the entered address, offers imagery choices, and can request mapped outlines (`AerialQuoteMap.tsx:138-176,178-235,237-277,280-417`).
-- The current form copies map features into measurement entries as generic “Aerial area N” and “Aerial length N”; it selects categories/units from the currently selected pricing profile or existing entry categories (`AerialQuoteManual.tsx:218-259`).
+- `AerialQuoteMap` draws named polygon/line features, separates the whole-property boundary, toggles category layers, selects features, supports vertex edits, and displays an OSM boundary result only as a view-only candidate.
+- Map saving is enabled only for the configured Kentucky Phase 3 layer and the Indiana Current Imagery layer. Other sources remain visible but view-only.
+- The form stores map features in the existing measurement revision entries and keeps manual/on-site numeric rows available.
 - Measurement saves append a revision through the existing API (`AerialQuoteManual.tsx:644-663`; `aerial-quote.ts:319-355`).
 - The current UI supports multiple selected services with a saved profile version per selection (`AerialQuoteManual.tsx:154,183,493,797`). The WIP server calculates each selected service from the matching business/service/version profile and aggregates line items and totals (`aerial-quote.ts:700-765`). Preserve this server-side path.
 
-### 2.4 Current map geometry and calculation gaps
+### 2.4 Gaps identified in the audit and implementation response
 
-1. **No property-boundary role.** “Detect lot boundary” calls `/api/aerial/detect`, which queries OpenStreetMap Overpass for tagged mapped ways/relations. The returned polygons are appended to the same polygon array as drawn service areas (`aerial.ts:45-95,103-135`; `AerialQuoteMap.tsx:213-235`). The page then adds them to generic measurement entries. There is no saved `property_boundary` versus `service_region` distinction.
-2. **No persistent category layers.** Polygon colors are assigned by array index, not measurement category. There are no layer visibility controls, per-feature selection/inspection, or category totals on the map (`AerialQuoteMap.tsx:33-34,349-354,381-402`).
-3. **Geometry is encoded in notes.** `aerialQuoteMapUtils.ts:8-44` writes `aerial-map-geometry:` plus JSON into an entry’s `notes`; the revision’s JSONB entry is otherwise the numeric contract.
-4. **Geometry quantities are client-calculated.** `aerialQuoteMeasurementGeometry.ts:1-21,23-31` uses Turf.js in the browser for square feet and length. The `/api/aerial-quote` revision schema accepts `quantity` and `notes`, and `calculateServiceEstimate` prices entries by the submitted numeric quantity (`aerial-quote-engine.ts:4-11,80-109`). Server-side pricing is present; server-side recomputation from geometry is not.
-5. **Whole-property metrics are absent.** Current map output has per-polygon area/perimeter and per-line length; no separately calculated property acreage/perimeter or non-billable boundary.
-6. **Revision UI is not a layer manager.** Saved revisions preserve entry values, including encoded notes, but do not provide an inventory of persistent named geometric features or visibility state.
+1. **Boundary and billable feature roles are now distinct.** `property_boundary` remains separate from `service_region`; the calculation engine excludes the boundary from every service's eligible quantities. OSM detections are view-only candidates and cannot be saved directly.
+2. **Category layers and feature selection are now present.** Named features are grouped by category, visibility toggles do not remove data, and selecting a map feature opens its metadata/vertices when the active source is approved.
+3. **New geometry uses structured JSON.** Existing `aerial-map-geometry:` notes remain readable for historical revisions; new revisions use typed Polygon/LineString fields in the existing entries JSONB.
+4. **The server owns saved geometry quantities.** Map previews may show provisional values, but revision saves recalculate quantities and perimeters in the API. Quote calculations use immutable saved revisions and versioned profiles.
+5. **Property metrics and inventory are visible.** Boundary area, acreage, perimeter, separate features, category totals, and revision history appear in the map inventory and Client/Prospect profile workspace.
+6. **Revision history stays immutable.** Editing a saved revision changes the next revision only; previous geometry and values are not overwritten.
 
-These findings supersede source-level statements in the 2026-11-18 Aerial Quote audit that the active page has no map. Use the earlier audit for provider and pricing history, but validate every claim against current source before implementation.
+These findings supersede source-level statements in the 2026-11-18 Aerial Quote audit that the active page has no map. Use the earlier audit for provider and pricing history, but validate future changes against the current source.
 
 ### 2.5 Existing map sources and boundary lookup
 
@@ -101,18 +102,26 @@ The current map code uses:
 - `/api/geocode` to center from an address (`AerialQuoteMap.tsx:178-205`).
 - `/api/aerial/detect`, which queries the public Overpass endpoint for OSM-tagged paved/parking/commercial ways and relations (`aerial.ts:45-99`).
 
-Code presence and attribution strings do not establish all current terms, permitted commercial tracing, reuse/storage rights, uptime, or accuracy. Do not add or replace imagery, map, geocoding, or boundary providers in this plan. Before enabling each current source for persisted takeoff, verify the exact service terms, attribution, coverage, derived-data rights, and limits. Keep provider provenance with any map-derived measurement. If rights are not confirmed, preserve manual/on-site entry and disable save-from-map for that source rather than assuming permission.
+The implementation uses the existing endpoints without changing providers:
+
+| Active layer | Eligibility | Evidence and runtime gate |
+|---|---|---|
+| Kentucky KyFromAbove Phase 3, 3-inch | Save geometry for Kentucky properties only after server state/extent and exact footprint-layer checks | Exact configured tile endpoint: `https://kygisserver.ky.gov/arcgis/rest/services/WGS84WM_Services/Ky_Imagery_Phase3_3IN_WGS84WM/MapServer/tile/{z}/{y}/{x}`; coverage query uses its `MapServer/2` footprint layer. Official KyFromAbove Phase 3 material describes statewide coverage; the distribution policy says acquired data is public domain: `https://kygeonet.ky.gov/kyfromabove/pdfs/KyFromAboveDistributionPolicy.pdf`. The revision records 3-inch resolution and 2022–2024 collection period. Exact capture date is explicitly `unknown` because the service does not expose one per footprint. |
+| Indiana Current Imagery ImageServer | Save geometry for Indiana properties only where runtime samples are covered | Exact configured service: `https://di-ingov.img.arcgis.com/arcgis/rest/services/DynamicWebMercator/Indiana_Current_Imagery/ImageServer`. Service metadata/catalog identifies CC0 data; the API checks actual `/identify` responses at outline vertices, edge midpoints, and interior samples. Visible catalog-item `Name` / `Image_Year` values are retained as capture years and source resolution when named; exact dates are retained only if exposed, otherwise explicitly marked `unknown`. NoData, unavailable service, or failed checks block drawing/saving. |
+| Esri World Imagery, OSM tiles/Overpass outlines, Illinois imagery | View-only | Saved commercial derived-measurement rights were not established for these exact configured layers. The map does not fall back to Esri underneath state imagery and does not save OSM-detected outlines directly. |
+
+No Google provider is used. ADR-035 remains active: Google access restrictions are not bypassed, and all saved map geometry retains its exact approved provider/layer and server eligibility result. A failed layer stays blank and displays an error; the user must explicitly choose a different source, and unverified sources cannot save geometry. Manual/on-site numeric measurements do not require imagery and remain available. Any additional imagery source remains view-only until its exact active layer, coverage, licensing, derived-measurement rights, and server verification are reviewed.
 
 ### 2.6 Existing file storage
 
-- `uploads.ts:8-32` uploads a file to object storage and returns an object path, filename, size, and URL. It does not create a property attachment record.
-- `storage.ts:16-41,43-63` validates metadata for direct-upload requests; `POST /storage/uploads/request-url` is owner-only (`storage.ts:162-183`).
-- Private-object download policy defaults unrecognized object paths to owner-only (`storage.ts:75-98,100-153`). This does not implement property `view`/`manage` grants for document downloads.
-- Other modules have their own attachment representations, but none is a property-document catalog with property-level authorization and lifecycle.
+- `properties.reference_documents` stores property-scoped metadata; file bytes remain in private Object Storage.
+- The existing property document API checks active-business access for listing/content reads and requires `manage` for upload, rename, and archive.
+- Archived documents retain their manifest entry and private object. Prospect conversion retains the original property and its document manifest.
+- The shared Client/Prospect `PropertyReferenceDocuments` panel uses this same system. No new document table or separate catalog is needed.
 
-**Document-storage recommendation:** keep file bytes in the existing private Object Storage. Add a narrow property-reference metadata association only after approval. A child row is the recommended candidate because each file needs its own property foreign key, name/type/size/object path, uploader/date, and scoped download authorization. Evaluated alternative: store a document array on `properties`; this avoids a table but makes concurrent per-file edits, referential integrity, and per-object lifecycle less reliable. No existing client, prospect, invoice, or job attachment relation is an equivalent property reference system. If implementation proves a small property JSONB list can meet concurrency and authorization requirements, it remains a valid no-new-table alternative. Do not store documents in measurement revision entries: documents belong to the enduring property, not a single measurement revision.
+**Document-storage decision:** keep file bytes in the existing private Object Storage and metadata in the existing `properties.reference_documents` JSONB manifest. Per-property reads recheck `view`; document management requires `manage`; archived metadata and bytes remain retained. A separate child table was evaluated and rejected because the existing property manifest meets the current listing/lifecycle needs without independent cross-property queries. Documents are not geospatial evidence and do not belong in measurement revisions.
 
-## 3. Proposed property takeoff model
+## 3. Approved property takeoff model
 
 ### 3.1 Ownership and revision invariants
 
@@ -123,11 +132,11 @@ Code presence and attribution strings do not establish all current terms, permit
 - Prospect conversion updates relationships on the existing property and estimate rows in the current transaction. Preserve the prospect ID/history and do not duplicate records.
 - Keep view/measure/estimate/manage checks from `property-access.ts` / `aerial-quote.ts`; document access must additionally validate the linked property and grant on every metadata and download request.
 
-### 3.2 Proposed structured measurement feature
+### 3.2 Structured measurement feature
 
 Represent geometry as structured JSON in each revision entry, rather than a JSON string in `notes`. Maintain backward compatibility with existing entries that have no geometry.
 
-Illustrative shape (not a final API contract):
+The API shape is an additive extension of the current entry contract:
 
 ```json
 {
@@ -142,11 +151,23 @@ Illustrative shape (not a final API contract):
   },
   "quantity": 4200,
   "unit": "sq_ft",
-  "perimeter": 264,
+  "perimeterQuantity": 264,
   "perimeterUnit": "ft",
   "color": "#4f9b64",
   "notes": null,
-  "measurementMethod": "human_map_trace"
+  "measurementMethod": "map_trace",
+  "geometrySource": "ky_phase3",
+  "geometryProvider": "Commonwealth of Kentucky, KyFromAbove",
+  "geometryLayer": "https://kygisserver.ky.gov/arcgis/rest/services/WGS84WM_Services/Ky_Imagery_Phase3_3IN_WGS84WM/MapServer/tile/{z}/{y}/{x}",
+  "imageryCaptureDates": [],
+  "imageryCaptureDateStatus": "unknown",
+  "imageryCaptureYears": ["2023"],
+  "sourceResolution": "3 in",
+  "imageryCollectionPeriod": "2022–2024",
+  "sourceEligibility": "verified_for_geometry",
+  "sourceVerifiedAt": "2026-11-19T12:00:00.000Z",
+  "measuredAt": "2026-11-19T12:00:00.000Z",
+  "geometryMethod": "map_drawn"
 }
 ```
 
@@ -154,20 +175,22 @@ Use `role: "property_boundary"` for the whole-property outline and mark it non-b
 
 Categories should include the requested lawn/yard subareas, buildings/structures, driveways, parking, sidewalks, concrete/pavement, landscape/mulch beds, gravel, fencing, and configurable custom categories. Keep human-facing category/name/color independent from business-specific pricing categories. A category being visible on the map must not make it billable. Price only explicitly selected service-region measurements whose category/kind/unit match a saved pricing profile.
 
-Every measurement snapshot should retain its user-facing name, category, geometry, canonical quantity/unit, color, notes, measurement method/date, and any geometry-calculation version needed to explain a saved value. The server is authoritative for geometry validation and derived values used in pricing; client calculations are previews only. Validate coordinate order/range, closed polygon rings, minimum distinct vertices, self-intersections, non-finite inputs, allowed geometry type per measurement kind, and unit conversions. Recompute area, length, perimeter, and total category values on the server before adding or revising a stored measurement revision.
+Keep reference geometry separate from both roles above. An explicitly entered measurement may identify an available property document and use `geometryMethod: "uploaded_reference"`; it remains a numeric measurement and must not be converted into map geometry. The document ID is validated against that same property. Uploaded site plans/photos and manually annotated sketches are never parsed, georeferenced, or treated as imagery-approved. A reference file is not evidence that its outline is geographically accurate.
 
-Keep the existing revision `source` constraint (`manual`, `on_site`) unless product review determines map measurement is a distinct source. Prefer an explicit per-feature `measurementMethod` and accurate provenance over mislabeling a field visit. A new revision source requires an explicitly approved, narrowly scoped migration.
+Every measurement snapshot should retain its user-facing name, category, geometry, canonical quantity/unit, color, notes, geometry method, measurement date, and any geometry-calculation version needed to explain a saved value. Each map-derived snapshot also retains provider, source ID, exact layer URL, capture-date status (`unknown` when no exact date is exposed), available capture years and source resolution, collection period, source eligibility, and verification time. These provenance fields are authored by the server, never trusted from the browser. The server is authoritative for geometry validation and derived values used in pricing; client calculations are previews only. A permission-checked preflight verifies the selected source at the property before drawing; each completed outline and final revision save validate exact coverage again. Validate coordinate order/range, closed polygon rings, minimum distinct vertices, self-intersections, non-finite inputs, allowed geometry type per measurement kind, and unit conversions. Current server limits: no more than 100 polygon corners (plus closing coordinate), 256 line points, 50,000,000 sq ft per polygon, and 500,000 ft per perimeter or line. Recompute area, length, perimeter, and total category values on the server before adding or revising a stored measurement revision.
+
+Keep the existing revision `source` constraint (`manual`, `on_site`). Per-entry `measurementMethod` distinguishes manual, on-site, and map-traced features; additive `geometryMethod` distinguishes manual, map-drawn, and uploaded-reference entries. Old numeric entries remain readable without geometry conversion. No new revision source, table, or schema migration is required.
 
 ### 3.3 Layer behavior
 
 - One map feature corresponds to one saved measurement entry.
 - Category layers are visual groupings; per-feature visibility and category visibility are view state only. Hiding a layer must never remove, modify, or omit its data when saving a revision.
 - Selecting an inventory row highlights/focuses that geometry. Selecting a feature on the map focuses the matching inventory row.
-- Category totals must be server-derived or recomputed from validated features; display units and conversion logic consistently.
+- Saved quantities and perimeter come from the server-canonicalized revision. The live map may show provisional values while editing; the interface labels them as previews until the server saves a new revision.
 - The whole-property boundary has its own visibility toggle, area, and perimeter. It is excluded from service pricing.
 - Visibility state should not be stored as a change to geometry/revision. If preserving user preferences is useful, persist separately only after deciding whether preferences are user/device-specific; it is not required for the initial feature.
 
-## 4. Proposed workflows and layouts
+## 4. Workflows and responsive layout
 
 ### 4.1 Client and prospect profile
 
@@ -184,7 +207,7 @@ Client or Prospect Profile
        └─ Multiple properties, each with independent revisions and quotes
 ```
 
-The profile list should reuse existing property queries and show a clear empty state. Opening a property should not create another property row. Prospect conversion should keep this same property workspace and its history available under the converted client.
+The profile list reuses existing property queries. Opening a property does not create another property row. Prospect conversion keeps the same property, document manifest, revisions, and quote history under the converted client.
 
 ### 4.2 Aerial Quote
 
@@ -197,7 +220,7 @@ The profile list should reuse existing property queries and show a clear empty s
 7. Server validates the property permission, revision, feature categories/geometry, and profile versions; computes measurements and pricing; returns explainable line items and combined totals.
 8. Save or resume the existing private Work in Progress estimate. Completing it converts the same estimate row into the standard Quote Center draft; customer quote event, decision, and authorization rules remain unchanged.
 
-Current multi-service WIP already follows steps 6–8 for numeric entries: each selected profile version is calculated server-side in `buildWorkInProgressValues`, then its lines are combined (`aerial-quote.ts:700-765`). The future geometry extension must replace the browser’s authority over quantities without creating a new quote flow.
+Each selected profile version is calculated server-side in `buildWorkInProgressValues`, then its line items are combined. A clean saved revision is read from the database when the draft is not dirty; geometry and numeric edits are canonicalized before quote preparation. The WIP row remains the single private draft until the existing explicit preparation action converts it to the ordinary Quote Center draft.
 
 ### 4.3 Desktop concept
 
@@ -220,15 +243,15 @@ Current multi-service WIP already follows steps 6–8 for numeric entries: each 
 
 ### 4.4 Mobile concept
 
-Use a single-column property page with a compact identity/header, clear Measure/Quote/History actions, map-first drawing controls, and a collapsible measurement inventory beneath or in a bottom sheet. Provide large touch targets and non-drag alternatives for editing vertices and entering quantities. Category visibility must remain available without obscuring map controls. Keep a readable list and explicit save/revision status; map drawing must not be the only way to create or edit a feature.
+Use a single-column property page with a compact identity/header, clear Measure/Quote/History actions, a responsive map, wrapped touch-sized drawing controls, and a measurement inventory beneath the map. Category visibility remains available without removing measurements; named feature rows support selection and editing, with manual/on-site entry as an alternative. The current mobile layout uses a scrollable inventory rather than a separate bottom sheet.
 
-## 5. Schema and API recommendation
+## 5. Schema and API contract
 
 ### 5.1 No new measurement table for initial takeoff
 
-Reuse `properties` and append-only `property_measurement_revisions`. The existing `entries` JSONB can carry geometry fields, but current Drizzle/API types and validations must be expanded before relying on that capability. The existing price engine needs a clear feature-role filter so the property boundary cannot be billed. Current measurements remain readable and quotable as legacy numeric entries.
+Reuse `properties` and append-only `property_measurement_revisions`. The existing `entries` JSONB now carries the geometry fields through the Drizzle/OpenAPI-generated contracts. The shared price engine excludes `property_boundary`, while legacy numeric entries remain readable and quotable.
 
-**No new table is justified for geometry or measurement layers at this stage.** Consider normalization only if observed volume, query needs, or revision size makes the existing revision snapshot unsuitable; demonstrate that with measured evidence and a separate architecture review.
+**No new table is justified for geometry or measurement layers.** Consider normalization only if observed volume, query needs, or revision size makes the existing revision snapshot unsuitable; demonstrate that with measured evidence and a separate architecture review.
 
 ### 5.2 Property reference documents — implementation decision
 
@@ -236,7 +259,7 @@ Use an additive `properties.reference_documents` JSONB manifest for document met
 
 The manifest stores opaque object paths only on the server. Public API responses omit those paths and return a property-scoped content URL. Every list and content read rechecks the active business and existing property `view` permission; upload, rename, and archive require the existing `manage` permission. Upload bytes go directly to the private signed URL, then the API verifies stored size and MIME metadata before marking the record available. Archived metadata and bytes are retained. Documents are reference materials only: a site plan, sketch, or photo is not treated as geospatially accurate or as a verified measurement source.
 
-The rejected alternative was a new property-document table. It would add schema and lifecycle surface without a demonstrated query or relationship need. Blob bytes remain outside PostgreSQL. The approved implementation uses migration `0094_property_reference_documents.sql` in development only and does not alter existing quote, measurement, or customer-authorization records.
+The rejected alternative was a new property-document table. It would add schema and lifecycle surface without a demonstrated query or relationship need. Blob bytes remain outside PostgreSQL. The existing property manifest was implemented in development under migration `0094_property_reference_documents.sql`; this takeoff change adds no schema migration or production changes.
 
 ### 5.3 API extension boundaries
 
@@ -245,7 +268,7 @@ The rejected alternative was a new property-document table. It would add schema 
 - Reuse the existing WIP save/list/resume/complete endpoints in `aerial-quote.ts`; preserve single-row updates and optimistic conflict behavior.
 - Reuse the versioned service profile table and the server calculation engine; do not trust browser-supplied quantities, totals, line items, or profile rules.
 - Property reference-document routes use the `properties.reference_documents` manifest and private object storage; enforce property permissions for both metadata and every content fetch.
-- Keep the property-document API and map geometry separate from quote delivery/customer endpoints. Unfinished WIP and property documents are internal-only unless a future explicit customer-sharing feature is approved.
+- Keep property documents and map geometry separate from quote delivery/customer endpoints. Unfinished WIP remains private and not customer-visible; documents stay private unless a future explicit customer-sharing feature is approved.
 
 ## 6. Security, business scope, and integrity
 
@@ -253,16 +276,16 @@ The rejected alternative was a new property-document table. It would add schema 
 - Require `view` for inventory/revision reads, `measure` for creating revisions, `estimate` for quote calculation/creation, and `manage` for property details/document lifecycle, consistent with current access helpers.
 - Revalidate the property, selected revision, business, client/prospect association, and every pricing-profile version server-side at save/calculate/complete time.
 - Documents remain private. A file path from the browser must never authorize a fetch; resolve it from the approved property association and check permissions on every read.
-- A source/imagery result is not proof that its derived geometry may be stored or commercially reused. Keep provider, layer, available acquisition date, attribution, and measurement method with relevant features. Treat an unsupported/unknown source as unavailable for saving map-derived geometry.
+- Store the approved source ID and measurement date with map-derived features. The API rechecks source/state/coverage and recalculates geometry quantities. Unsupported and unknown imagery layers remain view-only; manual/on-site measurements remain available.
 - Preserve immutable measurement revisions, saved estimates, quote event history, customer decisions, and explicit work authorization tied to a frozen quote revision. Updating a property revision must not rewrite any estimate or customer quote.
 - Keep accounting, reports, financial ledgers, job ownership, tax calculations, and invoice flows out of scope.
 
-## 7. Unresolved decisions / approval gates
+## 7. Remaining decisions / follow-up gates
 
-1. Confirm terms, attribution, commercial measurement/storage rights, coverage, and service limits for each imagery/geocoding/boundary source already present in the current code. No provider change is proposed.
-2. Approve the structured geometry entry contract, legacy-entry normalization, and how the saved revision source describes user-drawn measurements.
-3. Confirm measurement tolerances, supported polygon constraints (holes/multipolygons), acreage/perimeter display precision, and custom category behavior.
-4. Reconcile the current map implementation with ADR-035’s map/licensing precondition before any further map-enabled development. This document does not amend ADR-035 or the System Registry.
+1. Additional sources (including Illinois imagery, Esri imagery, and OSM-derived outlines) require a separate rights/coverage review before geometry saving.
+2. Current geometry supports one Polygon exterior ring or one LineString per feature; holes and multipolygons are not yet supported.
+3. Browser visual validation against authenticated real property records is still required; the preview capture without a signed-in session cannot establish the signed-in map display.
+4. Mobile vertex editing currently uses touch-draggable points; a non-drag editing alternative remains a usability follow-up.
 
 ## 8. Evidence index
 

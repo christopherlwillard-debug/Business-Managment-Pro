@@ -17,6 +17,7 @@ import {
 } from "@workspace/api-client-react";
 import { Building2, ChevronDown, ChevronRight, FilePlus2, Ruler } from "lucide-react";
 import { PropertyReferenceDocuments } from "@/components/PropertyReferenceDocuments";
+import { PropertyMeasurementPreview } from "@/components/PropertyMeasurementPreview";
 import { useToast } from "@/hooks/use-toast";
 import { cn, formatCurrency } from "@/lib/utils";
 
@@ -66,9 +67,14 @@ export function ClientPropertiesTab({
     enabled: businessId > 0,
   });
   const revisionsQuery = useQuery({
-    queryKey: ["client-property-measurement-revisions", businessId, selectedPropertyId],
+    queryKey: ["property-measurement-revisions", businessId, selectedPropertyId],
     queryFn: () => listPropertyMeasurementRevisions(selectedPropertyId!, { businessId }),
     enabled: businessId > 0 && selectedPropertyId != null,
+  });
+  const estimatesQuery = useQuery({
+    queryKey: ["client-aerial-quote-estimates", businessId, clientId],
+    queryFn: () => listEstimates({ businessId }),
+    enabled: businessId > 0 && clientId > 0,
   });
 
   const properties = propertiesQuery.data ?? [];
@@ -220,7 +226,14 @@ export function ClientPropertiesTab({
                     onClick={() => setLocation(`/aerial-quote?propertyId=${property.id}`)}
                     className="min-h-10 rounded-lg border border-primary/30 px-3 text-xs font-semibold text-primary hover:bg-primary/5"
                   >
-                    Measure &amp; Quote
+                    Measure property
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLocation(`/aerial-quote?propertyId=${property.id}&start=quote`)}
+                    className="min-h-10 rounded-lg border border-primary/30 px-3 text-xs font-semibold text-primary hover:bg-primary/5"
+                  >
+                    Build quote
                   </button>
                   {onCreateJob && (
                     <button
@@ -240,6 +253,51 @@ export function ClientPropertiesTab({
                       businessId={businessId}
                       canManage={property.accessPermission === "manage"}
                     />
+                    <PropertyMeasurementPreview
+                      property={property}
+                      businessId={businessId}
+                      revisions={revisionsQuery.data}
+                      selectedRevisionId={selectedRevisionId}
+                      showRevisionSelector={false}
+                      onRevisionChange={revisionId => {
+                        setSelectedRevisionId(revisionId);
+                        setCalculation(null);
+                      }}
+                    />
+                    <section className="rounded-lg border p-3" aria-label="Property quote history">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold">Quote history</h4>
+                        <span className="text-xs text-muted-foreground">
+                          {(estimatesQuery.data ?? []).filter(estimate =>
+                            estimate.propertyId === property.id
+                            && estimate.clientId === clientId
+                            && estimate.template !== "Aerial Quote Work in Progress",
+                          ).length} quotes
+                        </span>
+                      </div>
+                      {estimatesQuery.isLoading ? (
+                        <div className="mt-2 h-10 animate-pulse rounded bg-muted" />
+                      ) : estimatesQuery.isError ? (
+                        <p role="alert" className="mb-0 mt-2 text-xs text-destructive">
+                          {errorMessage(estimatesQuery.error, "Property quote history could not be loaded.")}
+                        </p>
+                      ) : (
+                        <div className="mt-2 divide-y">
+                          {(estimatesQuery.data ?? [])
+                            .filter(estimate => estimate.propertyId === property.id
+                              && estimate.clientId === clientId
+                              && estimate.template !== "Aerial Quote Work in Progress")
+                            .map(estimate => (
+                              <div key={estimate.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                                <span>{estimate.title} · {estimate.status.replaceAll("_", " ")}</span>
+                                <button type="button" className="font-medium text-primary underline" onClick={() => setLocation(`/estimates?open=${estimate.id}`)}>
+                                  Open quote
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </section>
                     {revisionsQuery.isLoading ? (
                       <div className="h-12 rounded-lg bg-muted animate-pulse" />
                     ) : revisionsQuery.isError ? (

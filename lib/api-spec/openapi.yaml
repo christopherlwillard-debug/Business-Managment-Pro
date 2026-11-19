@@ -2113,6 +2113,30 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PropertyMeasurementRevision" }
+  /aerial-quote/properties/{propertyId}/measurement-geometry/validate:
+    post:
+      operationId: validatePropertyMeasurementGeometry
+      tags: [estimates]
+      summary: Verify imagery eligibility or validate a map-drawn measurement
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MeasurementGeometryValidationInput" }
+      responses:
+        "200":
+          description: Server-verified imagery provenance and optional canonical measurement
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MeasurementGeometryValidationResult" }
+        "400": { description: Invalid geometry or source not eligible for this property }
+        "404": { description: Property not found or caller lacks measurement access }
+        "503": { description: Imagery source could not be verified }
   /aerial-quote/properties/{propertyId}/reference-documents:
     get:
       operationId: listPropertyReferenceDocuments
@@ -5306,13 +5330,111 @@ components:
     MeasurementEntry:
       type: object
       properties:
+        id: { type: string, format: uuid }
         label: { type: string, minLength: 1, maxLength: 120 }
         category: { type: string, minLength: 1, maxLength: 80 }
         kind: { type: string, enum: [area, length, count] }
         quantity: { type: number, minimum: 0 }
         unit: { type: string, enum: [sq_ft, acre, sq_yd, ft, yd, mile, item, hour] }
+        role: { type: string, enum: [property_boundary, service_region] }
+        geometry: { $ref: "#/components/schemas/MeasurementGeometry" }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        measurementMethod: { type: string, enum: [manual, on_site, map_trace] }
+        geometryMethod: { type: string, enum: [map_drawn, manual, uploaded_reference] }
+        referenceDocumentId: { type: string, format: uuid }
+        geometrySource: { type: string, enum: [ky_phase3, indiana_current_cc0] }
+        geometryProvider: { type: string, minLength: 1, maxLength: 120 }
+        geometryLayer: { type: string, minLength: 1, maxLength: 400 }
+        imageryCaptureDates:
+          type: array
+          maxItems: 2048
+          items: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        imageryCaptureDateStatus: { type: string, enum: [known, unknown] }
+        imageryCaptureYears:
+          type: array
+          maxItems: 16
+          items: { type: string, pattern: '^[0-9]{4}$' }
+        sourceResolution: { type: string, minLength: 1, maxLength: 80 }
+        imageryCollectionPeriod: { type: string, maxLength: 40 }
+        sourceEligibility: { type: string, enum: [verified_for_geometry, reference_only] }
+        sourceVerifiedAt:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$'
+        measuredAt:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$'
+        perimeterQuantity: { type: number, minimum: 0 }
+        perimeterUnit: { type: string, enum: [ft] }
         notes: { type: string, nullable: true }
       required: [label, category, kind, quantity, unit]
+
+    MeasurementGeometryValidationInput:
+      type: object
+      properties:
+        businessId: { type: integer }
+        geometrySource: { type: string, enum: [ky_phase3, indiana_current_cc0] }
+        point:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: number }
+        entry: { $ref: "#/components/schemas/MeasurementEntry" }
+      required: [businessId, geometrySource]
+
+    MeasurementGeometryValidationResult:
+      type: object
+      properties:
+        geometrySource: { type: string, enum: [ky_phase3, indiana_current_cc0] }
+        geometryProvider: { type: string }
+        geometryLayer: { type: string }
+        imageryCaptureDates:
+          type: array
+          items: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        imageryCaptureDateStatus: { type: string, enum: [known, unknown] }
+        imageryCaptureYears:
+          type: array
+          items: { type: string, pattern: '^[0-9]{4}$' }
+        sourceResolution: { type: string, nullable: true }
+        imageryCollectionPeriod: { type: string }
+        sourceEligibility: { type: string, enum: [verified_for_geometry] }
+        sourceVerifiedAt:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$'
+        entry: { $ref: "#/components/schemas/MeasurementEntry", nullable: true }
+      required: [geometrySource, geometryProvider, geometryLayer, imageryCaptureDates, imageryCaptureDateStatus, imageryCaptureYears, imageryCollectionPeriod, sourceEligibility, sourceVerifiedAt, entry]
+
+    MeasurementGeometry:
+      oneOf:
+        - type: object
+          properties:
+            type: { type: string, enum: [Polygon] }
+            coordinates:
+              type: array
+              minItems: 1
+              maxItems: 1
+              items:
+                type: array
+                minItems: 4
+                maxItems: 101
+                items:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items: { type: number }
+          required: [type, coordinates]
+        - type: object
+          properties:
+            type: { type: string, enum: [LineString] }
+            coordinates:
+              type: array
+              minItems: 2
+              maxItems: 256
+              items:
+                type: array
+                minItems: 2
+                maxItems: 2
+                items: { type: number }
+          required: [type, coordinates]
 
     MeasurementRevisionInput:
       type: object

@@ -18,6 +18,7 @@ import {
 import { useGoogleAuth } from "@/contexts/GoogleAuth";
 import { useBusiness } from "@/contexts/BusinessContext";
 import { PropertyReferenceDocuments } from "@/components/PropertyReferenceDocuments";
+import { PropertyMeasurementPreview } from "@/components/PropertyMeasurementPreview";
 import { sendViaGmail, buildDepositEmailHtml } from "@/lib/gmailSend";
 import {
   Sheet,
@@ -298,6 +299,7 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
   const [isGeneratingDeposit, setIsGeneratingDeposit] = useState(false);
   const [newDepositUrl, setNewDepositUrl] = useState<string | null>(null);
   const [referencePropertyId, setReferencePropertyId] = useState<number | null>(null);
+  const [workspacePropertyId, setWorkspacePropertyId] = useState<number | null>(null);
 
   const [showServicePanel, setShowServicePanel] = useState(false);
   const [serviceDateStr, setServiceDateStr] = useState(new Date().toISOString().slice(0, 10));
@@ -1067,11 +1069,30 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
               <FileText className="w-3.5 h-3.5" />
               Quote & Invoice
             </h3>
-            {(detailQuery.data?.estimates?.length ?? 0) > 0 && (
+            {(detailQuery.data?.estimates ?? []).some(estimate => estimate.template === "Aerial Quote Work in Progress") && (
+              <div className="rounded-lg border border-cyan-300/40 bg-cyan-50/50 p-3">
+                <p className="text-sm font-semibold">Work in Progress</p>
+                <p className="mt-1 text-xs text-muted-foreground">Unfinished quote work is private and has not been sent.</p>
+                <div className="mt-2 divide-y">
+                  {detailQuery.data?.estimates
+                    .filter(estimate => estimate.template === "Aerial Quote Work in Progress")
+                    .map(estimate => (
+                      <div key={estimate.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{estimate.title}</p>
+                          <p className="text-xs text-muted-foreground">Work in Progress · {formatCurrency(estimate.total)}</p>
+                        </div>
+                        <button type="button" onClick={() => setLocation(`/aerial-quote?estimateId=${estimate.id}`)} className="text-xs font-medium text-primary underline">Resume / rename</button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+            {(detailQuery.data?.estimates ?? []).some(estimate => estimate.template !== "Aerial Quote Work in Progress") && (
               <div className="rounded-lg border border-border p-3">
                 <p className="text-sm font-semibold">Quotation history</p>
                 <div className="mt-2 divide-y">
-                  {detailQuery.data?.estimates.map(estimate => (
+                  {detailQuery.data?.estimates.filter(estimate => estimate.template !== "Aerial Quote Work in Progress").map(estimate => (
                     <div key={estimate.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium">{estimate.title}</p>
@@ -1102,8 +1123,46 @@ export function ProspectDrawer({ prospect, open, onClose, onUpdated, scheduledAd
                         >
                           {referencePropertyId === property.id ? "Hide property files" : "Property files"}
                         </button>
-                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}`)} className="text-xs font-medium text-primary underline">Quote this property</button>
+                        <button
+                          type="button"
+                          onClick={() => setWorkspacePropertyId(current => current === property.id ? null : property.id)}
+                          className="text-xs font-medium text-primary underline"
+                          aria-expanded={workspacePropertyId === property.id}
+                        >
+                          {workspacePropertyId === property.id ? "Hide measurements" : "Measurements"}
+                        </button>
+                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}&start=measure`)} className="text-xs font-medium text-primary underline">Measure property</button>
+                        <button type="button" onClick={() => setLocation(`/aerial-quote?prospectId=${prospect?.id}&propertyId=${property.id}&start=quote`)} className="text-xs font-medium text-primary underline">Build quote</button>
                       </div>
+                      {workspacePropertyId === property.id && (
+                        <div className="basis-full pt-3">
+                          <PropertyMeasurementPreview
+                            property={property}
+                            businessId={property.businessId ?? activeBusiness?.id ?? 0}
+                          />
+                          <section className="mt-3 rounded-lg border border-border p-3" aria-label={`${property.label} quote history`}>
+                            <h4 className="text-sm font-semibold">Quote history for this property</h4>
+                            {(detailQuery.data?.estimates ?? [])
+                              .filter(estimate => estimate.propertyId === property.id
+                                && estimate.template !== "Aerial Quote Work in Progress")
+                              .length === 0 ? (
+                                <p className="mb-0 mt-1 text-xs text-muted-foreground">No customer-ready quotes for this property yet.</p>
+                              ) : (
+                                <div className="mt-2 divide-y">
+                                  {detailQuery.data?.estimates
+                                    .filter(estimate => estimate.propertyId === property.id
+                                      && estimate.template !== "Aerial Quote Work in Progress")
+                                    .map(estimate => (
+                                      <div key={estimate.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                                        <span>{estimate.title} · {estimate.status} · {formatCurrency(estimate.total)}</span>
+                                        <button type="button" onClick={() => setLocation(`/estimates?open=${estimate.id}`)} className="font-medium text-primary underline">Open in Quote Center</button>
+                                      </div>
+                                    ))}
+                                </div>
+                              )}
+                          </section>
+                        </div>
+                      )}
                       {referencePropertyId === property.id && (
                         <div className="basis-full pt-2">
                           <PropertyReferenceDocuments

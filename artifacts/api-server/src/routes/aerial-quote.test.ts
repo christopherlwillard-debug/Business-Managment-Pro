@@ -256,10 +256,105 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   expect(h.selectedTables).toHaveLength(0);
 });
 
 describe("Aerial Quote property permission routes", () => {
+  it("checks exact imagery eligibility before drawing without writing a revision", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ features: [{ attributes: { Name: "N111E150_2023_Season2_3IN_cog" } }] }),
+    })));
+
+    const response = await request(app)
+      .post("/aerial-quote/properties/101/measurement-geometry/validate")
+      .send({ businessId: 11, geometrySource: "ky_phase3", point: [-87.11, 37.77] });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      geometrySource: "ky_phase3",
+      geometryProvider: "Commonwealth of Kentucky, KyFromAbove",
+      imageryCaptureDateStatus: "unknown",
+      imageryCaptureYears: ["2023"],
+      sourceResolution: "3 in",
+      sourceEligibility: "verified_for_geometry",
+      entry: null,
+    });
+    expect(h.inserts).toHaveLength(0);
+    expect(h.updates).toHaveLength(0);
+    expectSelects(propertiesTable);
+  });
+
+  it("accepts server-authored provenance timestamps when saving a revision", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ features: [{ attributes: { Name: "N111E150_2023_Season2_3IN_cog" } }] }),
+    })));
+    const validation = await request(app)
+      .post("/aerial-quote/properties/101/measurement-geometry/validate")
+      .send({
+        businessId: 11,
+        geometrySource: "ky_phase3",
+        entry: {
+          label: "Front lawn",
+          category: "lawn",
+          kind: "area",
+          quantity: 1,
+          unit: "sq_ft",
+          role: "service_region",
+          measurementMethod: "map_trace",
+          geometrySource: "ky_phase3",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[
+              [-87.11, 37.77],
+              [-87.109, 37.77],
+              [-87.109, 37.771],
+              [-87.11, 37.771],
+              [-87.11, 37.77],
+            ]],
+          },
+        },
+      });
+    expect(validation.status).toBe(200);
+    expect(validation.body.entry.measuredAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expectSelects(propertiesTable);
+
+    const saved = await request(app)
+      .post("/aerial-quote/properties/101/measurement-revisions")
+      .send({ businessId: 11, source: "manual", entries: [validation.body.entry] });
+
+    expect(saved.status).toBe(201);
+    expect(h.inserts[0]).toMatchObject({
+      table: propertyMeasurementRevisionsTable,
+      values: {
+        propertyId: 101,
+        entries: [{
+          geometryMethod: "map_drawn",
+          imageryCaptureDateStatus: "unknown",
+          sourceResolution: "3 in",
+          sourceEligibility: "verified_for_geometry",
+        }],
+      },
+    });
+    expectSelects(propertiesTable, propertiesTable, propertyMeasurementRevisionsTable);
+  });
+
+  it("denies imagery preflight without the property measure permission", async () => {
+    h.grants.push({ businessId: 22, permission: "view", revokedAt: null });
+    const fetchStub = vi.fn();
+    vi.stubGlobal("fetch", fetchStub);
+
+    const response = await request(app)
+      .post("/aerial-quote/properties/101/measurement-geometry/validate")
+      .send({ businessId: 22, geometrySource: "ky_phase3", point: [-87.11, 37.77] });
+
+    expect(response.status).toBe(404);
+    expect(fetchStub).not.toHaveBeenCalled();
+    expectSelects(propertiesTable, propertyBusinessAccessTable);
+  });
+
   it("lets the owning business update property details and same-business client association", async () => {
     const response = await request(app)
       .put("/aerial-quote/properties/101")
@@ -659,7 +754,7 @@ describe("Aerial Quote property permission routes", () => {
       total: 200,
     });
     expect(h.inserts.filter((item: any) => item.table === estimatesTable)).toHaveLength(1);
-    expectSelects(propertiesTable, servicePricingProfileVersionsTable, servicePricingProfileVersionsTable);
+    expectSelects(propertiesTable, propertyMeasurementRevisionsTable, servicePricingProfileVersionsTable, servicePricingProfileVersionsTable);
 
     const second = await request(app).post("/aerial-quote/work-in-progress").send({
       ...draft,
@@ -673,6 +768,7 @@ describe("Aerial Quote property permission routes", () => {
     expect(h.updates.some(update => update.table === estimatesTable)).toBe(true);
     expectSelects(
       propertiesTable,
+      propertyMeasurementRevisionsTable,
       servicePricingProfileVersionsTable,
       servicePricingProfileVersionsTable,
       estimatesTable,

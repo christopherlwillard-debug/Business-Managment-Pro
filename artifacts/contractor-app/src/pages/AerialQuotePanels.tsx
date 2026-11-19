@@ -1,11 +1,23 @@
 type MeasurementEntry = {
+  id?: string;
   label: string;
   category: string;
   kind: "area" | "length" | "count";
   quantity: number;
   unit: "sq_ft" | "acre" | "sq_yd" | "ft" | "yd" | "mile" | "item" | "hour";
   notes?: string | null;
+  geometry?: unknown;
+  role?: "property_boundary" | "service_region";
+  measurementMethod?: "manual" | "on_site" | "map_trace";
+  geometryMethod?: "map_drawn" | "manual" | "uploaded_reference";
+  referenceDocumentId?: string;
+  sourceEligibility?: "verified_for_geometry" | "reference_only";
+  sourceResolution?: string;
+  imageryCaptureDates?: string[];
+  imageryCaptureDateStatus?: "known" | "unknown";
+  measuredAt?: string;
 };
+type MeasurementReferenceDocument = { id: string; displayName: string; status: string };
 
 type PricingComponent = {
   label: string;
@@ -51,6 +63,8 @@ export function AerialQuoteMeasurementEditor(props: {
   selectedRevision: any;
   revisionsForPropertyId: number | null;
   propertyId: number | null;
+  referenceDocuments: MeasurementReferenceDocument[];
+  referenceDocumentsError: string;
   groupedQuantities: Record<string, number>;
   measurementNotes: string;
   busy: boolean;
@@ -62,7 +76,9 @@ export function AerialQuoteMeasurementEditor(props: {
   onNotesChange: (notes: string) => void;
   onSaveRevision: () => void;
 }) {
-  const { entries, measurementDirty, measurementSource, revisionId, revisions, selectedRevision, revisionsForPropertyId, propertyId, groupedQuantities, measurementNotes, busy } = props;
+  const { entries, measurementDirty, measurementSource, revisionId, revisions, selectedRevision, revisionsForPropertyId, propertyId, referenceDocuments, referenceDocumentsError, groupedQuantities, measurementNotes, busy } = props;
+  const hasMissingReference = entries.some(entry => entry.geometryMethod === "uploaded_reference"
+    && !referenceDocuments.some(document => document.id === entry.referenceDocumentId && document.status === "available"));
   return (
     <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-measurements-heading">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -80,9 +96,65 @@ export function AerialQuoteMeasurementEditor(props: {
             <div className="aq-row">
               <label>Measurement name<input aria-label={`Measurement ${index + 1} name`} value={entry.label} onChange={e => props.onEntryChange(index, { label: e.target.value })} placeholder="Name" /></label>
               <label>Category<input aria-label={`Measurement ${index + 1} category`} value={entry.category} onChange={e => props.onEntryChange(index, { category: e.target.value })} placeholder="Category" /></label>
-              <label>Quantity<input aria-label={`Measurement ${index + 1} quantity`} type="number" min="0" step="any" value={entry.quantity} onChange={e => props.onEntryChange(index, { quantity: Number(e.target.value) })} /></label>
+              <label>
+                Quantity
+                <input
+                  aria-label={`Measurement ${index + 1} quantity`}
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={entry.quantity}
+                  disabled={Boolean(entry.geometry)}
+                  onChange={e => props.onEntryChange(index, { quantity: Number(e.target.value) })}
+                />
+                {entry.geometry
+                  ? <span className="mt-1 block text-[11px] text-cyan-200">
+                    {entry.geometryMethod === "map_drawn" || entry.measurementMethod === "map_trace" ? "Map-drawn" : "Manual geometry"}
+                    {entry.sourceResolution ? ` · ${entry.sourceResolution}` : ""}
+                    {entry.imageryCaptureDateStatus === "unknown" ? " · imagery date unknown" : ""}
+                    {entry.measuredAt ? ` · measured ${new Date(entry.measuredAt).toLocaleDateString()}` : ""}
+                    {" · server recalculates when saved"}
+                  </span>
+                  : null}
+                {!entry.geometry && <div className="mt-2 grid gap-2">
+                  <label>Measurement method
+                    <select
+                      aria-label={`Measurement ${index + 1} method`}
+                      value={entry.geometryMethod === "uploaded_reference" ? "uploaded_reference" : "manual"}
+                      onChange={event => {
+                        const geometryMethod = event.target.value as "manual" | "uploaded_reference";
+                        props.onEntryChange(index, {
+                          geometryMethod,
+                          measurementMethod: "manual",
+                          referenceDocumentId: geometryMethod === "uploaded_reference" ? entry.referenceDocumentId : undefined,
+                          sourceEligibility: geometryMethod === "uploaded_reference" ? "reference_only" : undefined,
+                        });
+                      }}
+                    >
+                      <option value="manual">Manual / on-site</option>
+                      <option value="uploaded_reference">From uploaded reference</option>
+                    </select>
+                  </label>
+                  {entry.geometryMethod === "uploaded_reference" && <label>Reference document
+                    <select
+                      aria-label={`Measurement ${index + 1} reference document`}
+                      value={entry.referenceDocumentId ?? ""}
+                      onChange={event => props.onEntryChange(index, { referenceDocumentId: event.target.value || undefined })}
+                    >
+                      <option value="">Choose an available property document</option>
+                      {referenceDocuments.map(document => <option key={document.id} value={document.id} disabled={document.status !== "available"}>{document.displayName}{document.status !== "available" ? ` · ${document.status}` : ""}</option>)}
+                    </select>
+                    {referenceDocumentsError
+                      ? <span role="status" className="mt-1 block text-[11px] text-amber-200">{referenceDocumentsError}</span>
+                      : referenceDocuments.length === 0 && <span className="mt-1 block text-[11px] text-amber-200">Upload a property reference document before using this method.</span>}
+                    <span className="mt-1 block text-[11px] text-amber-200">Quantities stay user-entered and require review; the document is not converted into map geometry.</span>
+                  </label>}
+                </div>}
+                {entry.role === "property_boundary" && <span className="mt-1 block text-[11px] text-amber-200">Whole-property boundary · not billable</span>}
+                {entry.sourceEligibility === "reference_only" && <span className="mt-1 block text-[11px] text-amber-200">Reference only · not treated as verified geographic geometry</span>}
+              </label>
               <div className="grid grid-cols-2 gap-2">
-                <label>Type<select aria-label={`Measurement ${index + 1} type`} value={entry.kind} onChange={e => props.onEntryChange(index, { kind: e.target.value as MeasurementEntry["kind"], unit: e.target.value === "area" ? "sq_ft" : e.target.value === "length" ? "ft" : "item" })}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
+                <label>Type<select aria-label={`Measurement ${index + 1} type`} value={entry.kind} disabled={Boolean(entry.geometry)} onChange={e => props.onEntryChange(index, { kind: e.target.value as MeasurementEntry["kind"], unit: e.target.value === "area" ? "sq_ft" : e.target.value === "length" ? "ft" : "item" })}><option value="area">Area</option><option value="length">Length</option><option value="count">Count / time</option></select></label>
                 <label>Unit<select aria-label={`Measurement ${index + 1} unit`} value={entry.unit} onChange={e => props.onEntryChange(index, { unit: e.target.value as Unit })}>{units.map(value => <option key={value}>{value}</option>)}</select></label>
               </div>
               <button type="button" className="aq-danger" aria-label={`Remove ${entry.label || `measurement ${index + 1}`}`} onClick={() => props.onRemoveEntry(index)}>Remove</button>
@@ -96,7 +168,8 @@ export function AerialQuoteMeasurementEditor(props: {
       </div>
       <label className="mt-3">Measurement notes<textarea value={measurementNotes} onChange={e => props.onNotesChange(e.target.value)} /></label>
       {measurementDirty && <p role="status" className="mb-0 mt-3 rounded-md border border-amber-500/30 bg-amber-950/45 px-3 py-2 text-xs text-amber-100">Save a new revision to use these edits in a calculation. Previous revisions remain unchanged.</p>}
-      <button type="button" className="aq-primary mt-3 w-full sm:w-auto" disabled={busy || !propertyId || revisionsForPropertyId !== propertyId || !measurementDirty} onClick={props.onSaveRevision}>Save new measurement revision</button>
+      {hasMissingReference && <p role="status" className="mb-0 mt-3 text-xs text-amber-200">Choose an available property document for each uploaded-reference measurement before saving.</p>}
+      <button type="button" className="aq-primary mt-3 w-full sm:w-auto" disabled={busy || !propertyId || revisionsForPropertyId !== propertyId || !measurementDirty || hasMissingReference} onClick={props.onSaveRevision}>Save new measurement revision</button>
     </section>
   );
 }
