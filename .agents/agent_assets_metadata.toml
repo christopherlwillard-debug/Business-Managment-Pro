@@ -257,3 +257,59 @@ mtime_ms = 1795106534049
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/f4a3b005-98a8-4985-b16c-aa8f85c6c20b/828fcf16-ce99-457d-962c-df52d44914f4"
 storage_version_token = "1795106569744764"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "fj64uw_Hnmihtp-jZSpM7"
+uri = "file://generated-artifacts/aerial-quote-desktop.png"
+type = "image"
+title = "Aerial Quote desktop check"
+description = "Authenticated development preview at 1440×900 using synthetic test data. Production was not touched."
+logical_id = "18e86474-ccb7-4d52-bc03-3266ebc7507f"
+content_hash = "sha256:bb1b67165ea97ec4e729c57e930fe630ca4aaab396040561d08568fb39700e3d"
+size = 296780
+mtime_ms = 1795112071832
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/18e86474-ccb7-4d52-bc03-3266ebc7507f/5cebb110-930f-46e3-afbc-f5ab67099879"
+storage_version_token = "1795112131845504"
+content_type = "image/png"
+
+[[outputs]]
+id = "7jtTt5c_s4zRPgPNiPHRn"
+uri = "file://generated-artifacts/aerial-quote-mobile.png"
+type = "image"
+title = "Aerial Quote mobile check"
+description = "Authenticated development preview at 402×874 using synthetic test data. Production was not touched."
+logical_id = "e109add6-e211-4903-b8fa-4585f1e3f4bc"
+content_hash = "sha256:27a4c0ab8e0965c12c174dfbe63387097cca646d27e3d11bc58ba122fb8d70dc"
+size = 162994
+mtime_ms = 1795112079828
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/e109add6-e211-4903-b8fa-4585f1e3f4bc/ec19d3cf-96bb-40a3-b826-5466b6ae58d3"
+storage_version_token = "1795112132623755"
+content_type = "image/png"
+
+[[outputs]]
+id = "_9I_TNQJv35GdPaHQlLVM"
+uri = "file://generated-artifacts/aerial-property-workspace-mockup.jpg"
+type = "image"
+title = "Aerial Quote property workspace mockup"
+description = "A visual concept for a reusable property workspace. This is a design mockup only; the live app has not been changed."
+logical_id = "a6a0882b-4a7b-4a5b-a526-a079054fdca4"
+content_hash = "sha256:b6ae3866f70027b38af5cc8729b7a7d8a908e292569c525ca0141c8f4a06ca4d"
+size = 122007
+mtime_ms = 1795112451717
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/a6a0882b-4a7b-4a5b-a526-a079054fdca4/2137a44f-aff5-409a-bba5-99cb051e90b5"
+storage_version_token = "1795112464011748"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "nO7V2mhK8xXXyHIq3yUSc"
+uri = "file://generated-artifacts/aerial-property-workspace-mobile.jpg"
+type = "image"
+title = "Aerial Quote property workspace · mobile"
+description = "Responsive 390px mobile view of the visual concept. The live app has not been changed."
+logical_id = "33f8ca8c-093d-4d0b-814b-e5fee68ed783"
+content_hash = "sha256:932eda1174a788ef9b105e3622fc4076768607df0477a339db3f35e83aee33a1"
+size = 74845
+mtime_ms = 1795112474629
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/33f8ca8c-093d-4d0b-814b-e5fee68ed783/8021b490-fd6b-457f-9702-e65881bfa56c"
+storage_version_token = "1795112483711489"
+content_type = "image/jpeg"

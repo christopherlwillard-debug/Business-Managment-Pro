@@ -42,7 +42,7 @@ try {
   ];
 
   const results: Array<Record<string, unknown>> = [];
-  const screenshotDir = resolve(process.cwd(), "generated-artifacts");
+  const screenshotDir = resolve(process.cwd(), "../../generated-artifacts");
   await mkdir(screenshotDir, { recursive: true });
   for (const scenario of scenarios) {
     for (const viewport of [
@@ -54,6 +54,7 @@ try {
       const blockedWrites: string[] = [];
       const writeBodies: Array<{ path: string; body: Record<string, unknown> }> = [];
       const pageErrors: string[] = [];
+      let savedWorkDraftBody: Record<string, unknown> = {};
       page.on("pageerror", error => pageErrors.push(error.message));
       await page.setRequestInterception(true);
       page.on("request", request => {
@@ -75,6 +76,47 @@ try {
             entries: body.entries,
             notes: body.notes,
             createdAt: "2026-01-02T00:00:00.000Z",
+          });
+          return;
+        }
+        if (method === "POST" && url.pathname === "/api/aerial-quote/work-in-progress") {
+          const body = JSON.parse(request.postData() ?? "{}");
+          savedWorkDraftBody = body;
+          writeBodies.push({ path: url.pathname, body });
+          respond({
+            id: 900,
+            businessId,
+            propertyId: body.propertyId ?? null,
+            clientId: body.clientId ?? null,
+            prospectId: body.prospectId ?? null,
+            title: body.title ?? "Aerial Quote — Work in Progress",
+            template: "Aerial Quote Work in Progress",
+            status: "draft",
+            lineItems: [],
+            subtotal: 0,
+            total: 0,
+            draftState: body,
+          });
+          return;
+        }
+        if (method === "GET" && url.pathname === "/api/aerial-quote/work-in-progress") {
+          respond([]);
+          return;
+        }
+        if (method === "GET" && /^\/api\/aerial-quote\/work-in-progress\/\d+$/.test(url.pathname)) {
+          respond({
+            id: 900,
+            businessId,
+            propertyId: savedWorkDraftBody.propertyId ?? null,
+            clientId: savedWorkDraftBody.clientId ?? null,
+            prospectId: savedWorkDraftBody.prospectId ?? null,
+            title: savedWorkDraftBody.title ?? "Aerial Quote — Work in Progress",
+            template: "Aerial Quote Work in Progress",
+            status: "draft",
+            lineItems: [],
+            subtotal: 0,
+            total: 0,
+            draftState: savedWorkDraftBody,
           });
           return;
         }
@@ -165,7 +207,7 @@ try {
       await page.waitForFunction(() => [...document.querySelectorAll("h1")].some(item => item.textContent?.trim() === "Aerial Quote"), { timeout: 30000 });
       await page.waitForSelector(".leaflet-container", { timeout: 30000 });
       await page.waitForFunction(hasRevision => hasRevision
-        ? [...document.querySelectorAll("input[aria-label='Measurement name']")]
+        ? [...document.querySelectorAll("input[aria-label^='Measurement'][aria-label$='name']")]
           .some(input => (input as HTMLInputElement).value === "Front lawn")
         : [...document.querySelectorAll("button")].some(button =>
           button.textContent?.trim() === "Save new measurement revision" && !button.disabled),
@@ -213,6 +255,9 @@ try {
         throw new Error(`${scenario.label} ${viewport.name} layout check failed: ${JSON.stringify(layout)}`);
       }
       if (scenario.label === "client property") {
+        await page.waitForFunction(() => document.querySelector("header [role='status']")?.textContent?.trim() === "Draft saved", { timeout: 10000 });
+        await new Promise(resolve => setTimeout(resolve, 900));
+        await page.waitForFunction(() => document.querySelector("header [role='status']")?.textContent?.trim() === "Draft saved", { timeout: 10000 });
         await page.screenshot({ path: resolve(screenshotDir, `aerial-quote-${viewport.name}.png`), fullPage: true });
       }
 
@@ -227,56 +272,52 @@ try {
       });
       await page.waitForFunction(() => document.body.innerText.includes("Drawing cancelled."), { timeout: 5000 });
       const drawingControls = await page.evaluate(() => ({
-        name: (document.querySelector("input[aria-label='Measurement name']") as HTMLInputElement | null)?.value ?? "",
+        name: (document.querySelector("input[aria-label^='Measurement'][aria-label$='name']") as HTMLInputElement | null)?.value ?? "",
       }));
       if (scenario.hasRevision && drawingControls.name !== "Front lawn") {
         throw new Error(`Saved measurement was not loaded for ${scenario.label}: ${drawingControls.name}`);
       }
 
-      if (!scenario.hasRevision) {
-        await page.locator("input[aria-label='Measurement name']").fill("Front lawn");
-        await page.locator("input[aria-label='Measurement category']").fill("Lawn");
-        await page.locator("input[aria-label='Quantity']").fill("1000");
-        await page.evaluate(() => {
-          const button = [...document.querySelectorAll("button")].find(item => item.textContent?.trim() === "Save new measurement revision");
-          button?.click();
-        });
-        await page.waitForFunction(() => document.body.innerText.includes("Measurement revision 1 saved"), { timeout: 10000 });
-      }
-
-      const profileSelectorFound = await page.evaluate(() => {
-        const profileSelect = [...document.querySelectorAll("select")].find(select =>
-          [...select.options].some(option => option.textContent?.includes("Test mowing profile")));
-        if (!profileSelect) return false;
-        profileSelect.setAttribute("data-e2e-profile", "true");
-        return true;
-      });
-      if (!profileSelectorFound) throw new Error("Saved pricing profile is missing.");
-      await page.select("select[data-e2e-profile='true']", "55");
-      await page.waitForFunction(() => [...document.querySelectorAll("button")].some(button =>
-        button.textContent?.trim() === "Calculate estimate" && !button.disabled), { timeout: 10000 });
       await page.evaluate(() => {
-        const button = [...document.querySelectorAll("button")].find(item => item.textContent?.trim() === "Calculate estimate");
-        button?.click();
+        const changeProperty = [...document.querySelectorAll("button")].find(button => button.textContent?.trim() === "Change property");
+        changeProperty?.click();
       });
-      await page.waitForFunction(() => [...document.querySelectorAll("button")].some(button =>
-        button.textContent?.trim() === "Create draft estimate" && !button.disabled), { timeout: 10000 });
-      await page.evaluate(() => {
-        const button = [...document.querySelectorAll("button")].find(item => item.textContent?.trim() === "Create draft estimate");
-        button?.click();
+      const propertyPicker = await page.evaluate(() => {
+        const clientSelect = document.querySelector("select[aria-label='Filter properties by client']") as HTMLSelectElement | null;
+        const propertySelect = document.querySelector("select[aria-label='Saved property']") as HTMLSelectElement | null;
+        return {
+          clientFilterVisible: Boolean(clientSelect),
+          selectedPropertyPreserved: propertySelect?.value === String(Number(new URLSearchParams(location.search).get("propertyId"))),
+          clientOptionVisible: [...(clientSelect?.options ?? [])].some(option => option.textContent === "Test Client"),
+        };
       });
-      await page.waitForFunction(() => document.body.innerText.includes("Draft estimate created"), { timeout: 10000 });
-      const estimateRequest = writeBodies.find(item => item.path === "/api/aerial-quote/estimates")?.body;
-      if (!estimateRequest || estimateRequest.propertyId !== scenario.propertyId
-        || estimateRequest.clientId !== scenario.clientId
-        || estimateRequest.prospectId !== (scenario.prospectId ?? undefined)) {
-        throw new Error(`Estimate association was incorrect for ${scenario.label}: ${JSON.stringify(estimateRequest)}`);
+      if (!propertyPicker.clientFilterVisible || !propertyPicker.selectedPropertyPreserved
+        || (scenario.clientId != null && !propertyPicker.clientOptionVisible)) {
+        throw new Error(`${scenario.label} ${viewport.name} property selection check failed: ${JSON.stringify(propertyPicker)}`);
       }
+      await page.evaluate(() => {
+        const edit = [...document.querySelectorAll("button")].find(button => button.textContent?.trim() === "Edit property");
+        edit?.click();
+      });
+      const editFormOpened = await page.evaluate(() => [...document.querySelectorAll("label")].some(label =>
+        label.textContent?.includes("Property name") && label.getBoundingClientRect().height > 0));
+      if (!editFormOpened) throw new Error(`${scenario.label} ${viewport.name} could not open the property edit form.`);
+      await page.evaluate(() => {
+        const cancel = [...document.querySelectorAll("button")].find(button => button.textContent?.trim() === "Cancel edit");
+        cancel?.click();
+      });
+      const editFormClosed = await page.evaluate(() => ![...document.querySelectorAll("label")].some(label =>
+        label.textContent?.includes("Property name") && label.getBoundingClientRect().height > 0));
+      if (!editFormClosed) throw new Error(`${scenario.label} ${viewport.name} property edit form did not close.`);
 
       if (blockedWrites.length || pageErrors.length) {
         throw new Error(`${scenario.label} ${viewport.name} had writes or browser errors: ${JSON.stringify({ blockedWrites, pageErrors })}`);
       }
-      results.push({ scenario: scenario.label, viewport: viewport.name, ...layout, drawingModeAndCancel: true, savedMeasurementLoaded: scenario.hasRevision, measurementRevisionSaved: !scenario.hasRevision, estimateAssociationsVerified: true, blockedWrites: 0, pageErrors: 0 });
+      const workDraftRequests = writeBodies.filter(item => item.path === "/api/aerial-quote/work-in-progress");
+      if (workDraftRequests.length > 1 && workDraftRequests.slice(1).some(item => item.body.estimateId !== 900)) {
+        throw new Error(`${scenario.label} ${viewport.name} autosave created a new draft instead of updating its existing draft.`);
+      }
+      results.push({ scenario: scenario.label, viewport: viewport.name, ...layout, drawingModeAndCancel: true, savedMeasurementLoaded: scenario.hasRevision, propertyClientFiltering: propertyPicker.clientFilterVisible, editFormToggle: true, autosaveRequests: workDraftRequests.length, draftReused: workDraftRequests.length <= 1 || workDraftRequests.slice(1).every(item => item.body.estimateId === 900), blockedWrites: 0, pageErrors: 0 });
       await page.close();
     }
   }

@@ -1046,12 +1046,14 @@ export default function AerialQuoteManual() {
               <button type="button" onClick={() => {
                 if (!startSeparateWorkDraft()) return;
                 setNewProspect(true); setProspectId(null); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]);
+                setCustomerFilterId("");
                 setMeasurementDirty(false); setCalculation(null); setShowPropertyForm(true); setPropertyDetailsOpen(true);
                 setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
               }}>New prospect</button>
               <button type="button" className="aq-primary" onClick={() => {
                 if (!startSeparateWorkDraft()) return;
                 setNewProspect(false); setProspectId(null); setPropertyId(null); setRevisionId(null); setCalculation(null);
+                setCustomerFilterId("");
                 setShowPropertyForm(true); setIsEditingProperty(false); setPropertyDetailsOpen(true);
                 setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
               }}>Add property</button>
@@ -1063,6 +1065,7 @@ export default function AerialQuoteManual() {
               const nextId = e.target.value ? Number(e.target.value) : null;
               if (nextId !== prospectId && !startSeparateWorkDraft()) return;
               setProspectId(nextId); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]); setMeasurementDirty(false);
+              setCustomerFilterId("");
               setCalculation(null); setNewProspect(false); setShowPropertyForm(false); setPropertyDetailsOpen(false);
             }}><option value="">No prospect selected</option>{prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}</select></label>
             <label>Search properties<input aria-label="Search saved properties" placeholder="Name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} /></label>

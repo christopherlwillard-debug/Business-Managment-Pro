@@ -1,0 +1,28 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+
+.apw {
+  --apw-paper: #f2f3ee;
+  --apw-card: #fbfcf8;
+  --apw-ink: #182d31;
+  --apw-muted: #687b7a;
+  --apw-line: #d9e1dc;
+  --apw-teal: #0c5558;
+  --apw-teal-deep: #113c40;
+  --apw-teal-pale: #e3efea;
+  --apw-coral: #da744f;
+  --apw-yellow: #e8bd5f;
+  color: var(--apw-ink);
+  background: var(--apw-paper);
+  font-family: "DM Sans", sans-serif;
+}
+.apw, .apw * { box-sizing: border-box; }
+.apw button, .apw select { font: inherit; }
+.apw button { cursor: pointer; }
+.apw button:focus-visible, .apw select:focus-visible { outline: 3px solid #e8bd5f; outline-offset: 2px; }
+.apw .apw-display { font-family: "Manrope", sans-serif; }
+.apw .apw-mono { font-family: "DM Mono", monospace; }
+.apw .apw-rise { animation: apw-rise .42s both; }
+.apw .apw-rise:nth-child(2) { animation-delay: .06s; }
+.apw .apw-rise:nth-child(3) { animation-delay: .12s; }
+@keyframes apw-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .apw *, .apw *::before, .apw *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
