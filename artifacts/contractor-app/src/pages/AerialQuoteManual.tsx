@@ -28,6 +28,8 @@ import {
   revokePropertyBusinessAccess,
   listPropertyMeasurementRevisions,
   updateAerialQuoteProperty,
+  getAerialQuoteEstimateForEdit,
+  updateAerialQuoteEstimate,
 } from "@workspace/api-client-react";
 
 const services = [
@@ -69,6 +71,10 @@ const emptyEntry = (): Entry => ({
 
 export default function AerialQuoteManual() {
   const [launchParams] = useState(() => parseAerialQuoteLaunch(window.location.search));
+  const [quoteEstimateId] = useState(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("quoteEstimateId"));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  });
   const { activeBusiness, businesses } = useBusiness();
   const prospectsQuery = useListProspects();
   const createProspectMutation = useCreateProspect();
@@ -88,6 +94,7 @@ export default function AerialQuoteManual() {
   const [baseLoading, setBaseLoading] = useState(true);
   const [shareBusinessId, setShareBusinessId] = useState("");
   const [sharePermission, setSharePermission] = useState<"view" | "measure" | "estimate" | "manage">("estimate");
+  const propertySelectRef = useRef<HTMLSelectElement>(null);
   const [propertyId, setPropertyId] = useState<number | null>(launchParams.propertyId);
   const [prospectId, setProspectId] = useState<number | null>(launchParams.prospectId);
   const [newProspect, setNewProspect] = useState(false);
@@ -143,7 +150,11 @@ export default function AerialQuoteManual() {
     const id = Number(new URLSearchParams(window.location.search).get("estimateId"));
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   });
-  const [draftHydrated, setDraftHydrated] = useState(() => !Number(new URLSearchParams(window.location.search).get("estimateId")));
+  const [draftHydrated, setDraftHydrated] = useState(() =>
+    !Number(new URLSearchParams(window.location.search).get("estimateId")) && !quoteEstimateId,
+  );
+  const [editEstimateData, setEditEstimateData] = useState<any>(null);
+  const hydratedEditEstimate = useRef<number | null>(null);
   const [propertySearch, setPropertySearch] = useState("");
   const [workSaveStatus, setWorkSaveStatus] = useState<"saved" | "saving" | "error">("saved");
   const [autosaveRetry, setAutosaveRetry] = useState(0);
@@ -383,7 +394,56 @@ export default function AerialQuoteManual() {
   }, [businessId, workDraftId]);
 
   useEffect(() => {
-    if (!businessId || !draftHydrated) return;
+    if (!businessId || !quoteEstimateId) return;
+    let cancelled = false;
+    setBaseLoading(true);
+    getAerialQuoteEstimateForEdit(quoteEstimateId, { businessId }).then(estimate => {
+      if (cancelled) return;
+      setEditEstimateData(estimate);
+      setEstimateTitle(estimate.title);
+      setPropertyId(estimate.propertyId ?? null);
+      setProspectId(estimate.prospectId ?? null);
+      setRevisionId(estimate.measurementRevisionId ?? null);
+      setServiceSelections(estimate.services ?? []);
+      setWorkSaveStatus("saved");
+      setDraftHydrated(true);
+      setBaseLoading(false);
+    }).catch(err => {
+      if (!cancelled) {
+        notifyError(err);
+        setDraftHydrated(true);
+        setBaseLoading(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [businessId, quoteEstimateId]);
+
+  useEffect(() => {
+    if (!quoteEstimateId || !editEstimateData || !propertyId
+      || editEstimateData.propertyId !== propertyId
+      || revisionsForPropertyId !== propertyId
+      || hydratedEditEstimate.current === quoteEstimateId) return;
+    const revision = revisions.find(item => item.id === editEstimateData.measurementRevisionId);
+    if (!revision) {
+      setError("The measurement revision used by this draft is unavailable. Choose and save a new revision before updating.");
+      hydratedEditEstimate.current = quoteEstimateId;
+      return;
+    }
+    setRevisionId(revision.id);
+    setEntries(revision.entries);
+    setMeasurementSource(revision.source);
+    setMeasurementNotes(revision.notes ?? "");
+    setMeasurementDirty(false);
+    setCalculation({
+      lineItems: editEstimateData.lineItems ?? [],
+      subtotal: Number(editEstimateData.subtotal ?? 0),
+      total: Number(editEstimateData.total ?? 0),
+    });
+    hydratedEditEstimate.current = quoteEstimateId;
+  }, [quoteEstimateId, editEstimateData, propertyId, revisionsForPropertyId, revisions]);
+
+  useEffect(() => {
+    if (!businessId || !draftHydrated || quoteEstimateId) return;
     const started = propertyId != null || prospectId != null || newProspect
       || propertyForm.label.trim() !== "" || propertyForm.street.trim() !== ""
       || serviceSelections.length > 0 || componentLabel.trim() !== "" || componentCategory.trim() !== ""
@@ -439,7 +499,7 @@ export default function AerialQuoteManual() {
     }, 700);
     return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
   }, [
-    businessId, draftHydrated, propertyId, prospectId, selectedProperty?.clientId, propertyForm, showPropertyForm, isEditingProperty,
+    businessId, draftHydrated, quoteEstimateId, propertyId, prospectId, selectedProperty?.clientId, propertyForm, showPropertyForm, isEditingProperty,
     revisionId, measurementSource, entries, measurementNotes, measurementDirty, serviceSelections,
     estimateTitle, serviceKey, profileId, profileName, componentLabel, componentCategory, rate,
     minimumCharge, marginMode, marginPercent, quantityRounding, roundingIncrement, prospectContact,
@@ -738,7 +798,7 @@ export default function AerialQuoteManual() {
 
   return (
     <main className="aq-workspace min-h-[100dvh] w-full flex-1 overflow-y-auto px-3 pb-28 pt-3 sm:px-5 sm:pt-5 lg:px-7">
-      <div className="mx-auto max-w-[1600px] space-y-4">
+      <div className="w-full space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#29495d] pb-3">
           <div className="flex min-w-0 items-center gap-3">
             <div aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-cyan-400/40 bg-cyan-400/10 text-lg font-black text-cyan-300">A</div>
@@ -793,19 +853,23 @@ export default function AerialQuoteManual() {
             <p className="mb-0 truncate text-sm">{formattedAddress || "Choose or add a property to begin."}</p>
           </div>
           <div className="flex flex-wrap gap-2 sm:justify-end">
-            <button type="button" onClick={() => {
-              if (!startSeparateWorkDraft()) return;
-              setNewProspect(true); setProspectId(null); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]);
-              setMeasurementDirty(false); setCalculation(null); setShowPropertyForm(true); setPropertyDetailsOpen(true);
-              setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
-            }}>New prospect</button>
-            <button type="button" className="aq-primary" onClick={() => {
-              if (!startSeparateWorkDraft()) return;
-              setNewProspect(false); setProspectId(null); setPropertyId(null); setRevisionId(null); setCalculation(null);
-              setShowPropertyForm(true); setIsEditingProperty(false); setPropertyDetailsOpen(true);
-              setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
-            }}>Add property</button>
-            {selectedProperty && <button type="button" onClick={beginEditProperty}>Edit property</button>}
+            {selectedProperty ? <>
+              <button type="button" onClick={() => propertySelectRef.current?.focus()}>Change property</button>
+              <button type="button" onClick={beginEditProperty}>Edit property</button>
+            </> : <>
+              <button type="button" onClick={() => {
+                if (!startSeparateWorkDraft()) return;
+                setNewProspect(true); setProspectId(null); setPropertyId(null); setRevisionId(null); setEntries([emptyEntry()]);
+                setMeasurementDirty(false); setCalculation(null); setShowPropertyForm(true); setPropertyDetailsOpen(true);
+                setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
+              }}>New prospect</button>
+              <button type="button" className="aq-primary" onClick={() => {
+                if (!startSeparateWorkDraft()) return;
+                setNewProspect(false); setProspectId(null); setPropertyId(null); setRevisionId(null); setCalculation(null);
+                setShowPropertyForm(true); setIsEditingProperty(false); setPropertyDetailsOpen(true);
+                setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
+              }}>Add property</button>
+            </>}
           </div>
           <div className="grid gap-2 sm:col-span-2 sm:grid-cols-[minmax(160px,.7fr)_minmax(220px,1.1fr)_minmax(220px,1.2fr)_auto]">
             <label>Prospect<select aria-label="Prospect" value={prospectId ?? ""} onChange={e => {
@@ -815,7 +879,7 @@ export default function AerialQuoteManual() {
               setCalculation(null); setNewProspect(false); setShowPropertyForm(true); setPropertyDetailsOpen(true);
             }}><option value="">No prospect selected</option>{prospectRows.map(prospect => <option key={prospect.id} value={prospect.id}>{prospect.contactName || prospect.companyName || prospect.address}</option>)}</select></label>
             <label>Search properties<input aria-label="Search saved properties" placeholder="Name, street, city, or ZIP" value={propertySearch} onChange={e => setPropertySearch(e.target.value)} /></label>
-            <label>Saved property<select aria-label="Saved property" value={propertyId ?? ""} onChange={e => {
+            <label>Saved property<select ref={propertySelectRef} aria-label="Saved property" value={propertyId ?? ""} onChange={e => {
               const nextId = e.target.value ? Number(e.target.value) : null;
               if (nextId !== propertyId && !startSeparateWorkDraft()) return;
               const existingDraft = nextId == null ? null : workInProgress.find(item => item.propertyId === nextId);
@@ -885,7 +949,7 @@ export default function AerialQuoteManual() {
           />
         </section>
 
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(330px,.72fr)_290px]">
+        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,40fr)_minmax(0,33fr)_minmax(300px,27fr)]">
           <section className="aq-panel min-w-0 p-3 sm:p-4" aria-labelledby="aq-measurements-heading">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div><p className="aq-kicker mb-1">Field record</p><h2 id="aq-measurements-heading" className="mb-1">Measurements</h2><p className="mb-0 text-xs">Edits require a new immutable revision before estimate preparation.</p></div>
@@ -957,7 +1021,9 @@ export default function AerialQuoteManual() {
               })}
             </div>
 
-            <div className="mt-4 border-t border-[#29495d] pt-4">
+            <details className="mt-4 border-t border-[#29495d] pt-3">
+              <summary className="rounded-md py-2 text-sm font-semibold text-cyan-200">Manage pricing profiles and versions</summary>
+              <div className="mt-3">
               <p className="aq-kicker mb-1">Profile version builder</p>
               <p className="mb-3 text-xs">Set approved rates and save as a new version. Existing versions stay available.</p>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -988,7 +1054,8 @@ export default function AerialQuoteManual() {
                 }}>Add component</button>
                 <button type="button" className="aq-gold" disabled={busy || !businessId || (!profileComponents.length && (!componentLabel.trim() || !componentCategory.trim() || !rate))} onClick={() => void saveProfile()}>Save new profile version</button>
               </div>
-            </div>
+              </div>
+            </details>
           </section>
 
           <aside className="aq-summary-sticky aq-panel p-3 sm:p-4" aria-label="Quote summary">

@@ -1836,6 +1836,40 @@ export type AerialQuoteEstimateInput = AerialQuoteCalculationInput & {
   notes?: string | null;
 };
 
+export type AerialQuoteEditableEstimateServicesItemServiceKey =
+  (typeof AerialQuoteEditableEstimateServicesItemServiceKey)[keyof typeof AerialQuoteEditableEstimateServicesItemServiceKey];
+
+export const AerialQuoteEditableEstimateServicesItemServiceKey = {
+  lawn_mowing: "lawn_mowing",
+  landscaping: "landscaping",
+  parking_lot_cleaning: "parking_lot_cleaning",
+  snow_removal: "snow_removal",
+  asphalt_sealing: "asphalt_sealing",
+  property_maintenance: "property_maintenance",
+} as const;
+
+export type AerialQuoteEditableEstimateServicesItem = {
+  serviceKey: AerialQuoteEditableEstimateServicesItemServiceKey;
+  profileVersion: number;
+};
+
+export interface AerialQuoteEditableEstimate {
+  id: number;
+  title: string;
+  template: string;
+  status: string;
+  propertyId?: number | null;
+  prospectId?: number | null;
+  clientId?: number | null;
+  subtotal: number;
+  total: number;
+  workAddress?: string | null;
+  lineItems: EstimateLineItem[];
+  notes?: string | null;
+  measurementRevisionId: number | null;
+  services: AerialQuoteEditableEstimateServicesItem[];
+}
+
 export type AerialQuoteWorkInProgressInputMeasurementSource =
   (typeof AerialQuoteWorkInProgressInputMeasurementSource)[keyof typeof AerialQuoteWorkInProgressInputMeasurementSource];
 
@@ -3134,6 +3168,10 @@ export type ListPropertyMeasurementRevisionsParams = {
 
 export type ListAerialQuotePricingProfilesParams = {
   businessId?: number;
+};
+
+export type GetAerialQuoteEstimateForEditParams = {
+  businessId: number;
 };
 
 export type ListAerialQuoteWorkInProgressParams = {

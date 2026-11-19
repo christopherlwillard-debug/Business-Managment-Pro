@@ -4353,6 +4353,130 @@ export const CreateAerialQuoteEstimateBody = zod
   );
 
 /**
+ * @summary Load an eligible unsent Aerial Quote draft for editing
+ */
+export const GetAerialQuoteEstimateForEditParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetAerialQuoteEstimateForEditQueryParams = zod.object({
+  businessId: zod.coerce.number(),
+});
+
+export const GetAerialQuoteEstimateForEditResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  template: zod.string(),
+  status: zod.string(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  subtotal: zod.number(),
+  total: zod.number(),
+  workAddress: zod.string().nullish(),
+  lineItems: zod.array(
+    zod.object({
+      id: zod.number(),
+      category: zod.string(),
+      description: zod.string(),
+      quantity: zod.number(),
+      unit: zod.string().nullish(),
+      unitCost: zod.number(),
+      total: zod.number(),
+    }),
+  ),
+  notes: zod.string().nullish(),
+  measurementRevisionId: zod.number().nullable(),
+  services: zod.array(
+    zod.object({
+      serviceKey: zod.enum([
+        "lawn_mowing",
+        "landscaping",
+        "parking_lot_cleaning",
+        "snow_removal",
+        "asphalt_sealing",
+        "property_maintenance",
+      ]),
+      profileVersion: zod.number(),
+    }),
+  ),
+});
+
+/**
+ * @summary Recalculate and update an eligible Aerial Quote draft
+ */
+export const UpdateAerialQuoteEstimateParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const updateAerialQuoteEstimateBodyTitleMax = 180;
+
+export const UpdateAerialQuoteEstimateBody = zod.object({
+  businessId: zod.number().optional(),
+  estimateId: zod.number().nullish(),
+  propertyId: zod.number().nullish(),
+  prospectId: zod.number().nullish(),
+  clientId: zod.number().nullish(),
+  title: zod.string().min(1).max(updateAerialQuoteEstimateBodyTitleMax),
+  draftState: zod.record(zod.string(), zod.unknown()),
+  measurementRevisionId: zod.number().nullish(),
+  measurementSource: zod.enum(["manual", "on_site"]),
+  measurementEntries: zod.array(zod.record(zod.string(), zod.unknown())),
+  measurementNotes: zod.string().nullish(),
+  services: zod.array(
+    zod.object({
+      serviceKey: zod.enum([
+        "lawn_mowing",
+        "landscaping",
+        "parking_lot_cleaning",
+        "snow_removal",
+        "asphalt_sealing",
+        "property_maintenance",
+      ]),
+      profileVersion: zod.number(),
+    }),
+  ),
+});
+
+export const UpdateAerialQuoteEstimateResponse = zod.object({
+  id: zod.number(),
+  title: zod.string(),
+  clientId: zod.number().nullish(),
+  propertyId: zod.number().nullish(),
+  clientName: zod.string().nullish(),
+  template: zod.string().nullish(),
+  status: zod.enum(["draft", "sent", "won", "lost"]),
+  subtotal: zod.number(),
+  markupPercent: zod.number().nullish(),
+  contingencyPercent: zod.number().nullish(),
+  total: zod.number(),
+  jobType: zod.string().nullish(),
+  notes: zod.string().nullish(),
+  workAddress: zod.string().nullish(),
+  customerNotes: zod.string().nullish(),
+  businessLine: zod.string().nullish(),
+  jobId: zod.number().nullish(),
+  depositPaidAt: zod.string().nullish(),
+  depositPaidAmount: zod.number().nullish(),
+  squarePaymentLinkUrl: zod.string().nullish(),
+  stripePaymentLinkUrl: zod.string().nullish(),
+  lineItems: zod
+    .array(
+      zod.object({
+        id: zod.number(),
+        category: zod.string(),
+        description: zod.string(),
+        quantity: zod.number(),
+        unit: zod.string().nullish(),
+        unitCost: zod.number(),
+        total: zod.number(),
+      }),
+    )
+    .optional(),
+  createdAt: zod.string(),
+});
+
+/**
  * @summary Create or update a private Aerial Quote work-in-progress estimate
  */
 export const saveAerialQuoteWorkInProgressBodyTitleMax = 180;

@@ -20,6 +20,7 @@ import type {
   AccountingReport,
   AerialQuoteCalculation,
   AerialQuoteCalculationInput,
+  AerialQuoteEditableEstimate,
   AerialQuoteEstimateInput,
   AerialQuoteWorkInProgress,
   AerialQuoteWorkInProgressInput,
@@ -67,6 +68,7 @@ import type {
   FinalizeInvoiceCommunicationRequest,
   Get1099ReportParams,
   GetAccountingReportParams,
+  GetAerialQuoteEstimateForEditParams,
   GetAerialQuoteWorkInProgressParams,
   GetContractWorkOrderOptionsParams,
   GetDashboardStatsParams,
@@ -9525,6 +9527,215 @@ export const useCreateAerialQuoteEstimate = <
   TContext
 > => {
   return useMutation(getCreateAerialQuoteEstimateMutationOptions(options));
+};
+
+/**
+ * @summary Load an eligible unsent Aerial Quote draft for editing
+ */
+export const getGetAerialQuoteEstimateForEditUrl = (
+  id: number,
+  params: GetAerialQuoteEstimateForEditParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/aerial-quote/estimates/${id}?${stringifiedParams}`
+    : `/api/aerial-quote/estimates/${id}`;
+};
+
+export const getAerialQuoteEstimateForEdit = async (
+  id: number,
+  params: GetAerialQuoteEstimateForEditParams,
+  options?: RequestInit,
+): Promise<AerialQuoteEditableEstimate> => {
+  return customFetch<AerialQuoteEditableEstimate>(
+    getGetAerialQuoteEstimateForEditUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAerialQuoteEstimateForEditQueryKey = (
+  id: number,
+  params?: GetAerialQuoteEstimateForEditParams,
+) => {
+  return [
+    `/api/aerial-quote/estimates/${id}`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetAerialQuoteEstimateForEditQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params: GetAerialQuoteEstimateForEditParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetAerialQuoteEstimateForEditQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>
+  > = ({ signal }) =>
+    getAerialQuoteEstimateForEdit(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAerialQuoteEstimateForEditQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>
+>;
+export type GetAerialQuoteEstimateForEditQueryError = ErrorType<void>;
+
+/**
+ * @summary Load an eligible unsent Aerial Quote draft for editing
+ */
+
+export function useGetAerialQuoteEstimateForEdit<
+  TData = Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>,
+  TError = ErrorType<void>,
+>(
+  id: number,
+  params: GetAerialQuoteEstimateForEditParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAerialQuoteEstimateForEdit>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAerialQuoteEstimateForEditQueryOptions(
+    id,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Recalculate and update an eligible Aerial Quote draft
+ */
+export const getUpdateAerialQuoteEstimateUrl = (id: number) => {
+  return `/api/aerial-quote/estimates/${id}`;
+};
+
+export const updateAerialQuoteEstimate = async (
+  id: number,
+  aerialQuoteWorkInProgressInput: AerialQuoteWorkInProgressInput,
+  options?: RequestInit,
+): Promise<Estimate> => {
+  return customFetch<Estimate>(getUpdateAerialQuoteEstimateUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(aerialQuoteWorkInProgressInput),
+  });
+};
+
+export const getUpdateAerialQuoteEstimateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAerialQuoteEstimate>>,
+    TError,
+    { id: number; data: BodyType<AerialQuoteWorkInProgressInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAerialQuoteEstimate>>,
+  TError,
+  { id: number; data: BodyType<AerialQuoteWorkInProgressInput> },
+  TContext
+> => {
+  const mutationKey = ["updateAerialQuoteEstimate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAerialQuoteEstimate>>,
+    { id: number; data: BodyType<AerialQuoteWorkInProgressInput> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateAerialQuoteEstimate(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAerialQuoteEstimateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateAerialQuoteEstimate>>
+>;
+export type UpdateAerialQuoteEstimateMutationBody =
+  BodyType<AerialQuoteWorkInProgressInput>;
+export type UpdateAerialQuoteEstimateMutationError = ErrorType<void>;
+
+/**
+ * @summary Recalculate and update an eligible Aerial Quote draft
+ */
+export const useUpdateAerialQuoteEstimate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAerialQuoteEstimate>>,
+    TError,
+    { id: number; data: BodyType<AerialQuoteWorkInProgressInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateAerialQuoteEstimate>>,
+  TError,
+  { id: number; data: BodyType<AerialQuoteWorkInProgressInput> },
+  TContext
+> => {
+  return useMutation(getUpdateAerialQuoteEstimateMutationOptions(options));
 };
 
 /**

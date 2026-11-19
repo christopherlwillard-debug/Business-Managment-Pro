@@ -2177,6 +2177,49 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Estimate" }
+  /aerial-quote/estimates/{id}:
+    get:
+      operationId: getAerialQuoteEstimateForEdit
+      tags: [estimates]
+      summary: Load an eligible unsent Aerial Quote draft for editing
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: businessId
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Editable Aerial Quote draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AerialQuoteEditableEstimate" }
+        "404": { description: Draft not found in this business }
+        "409": { description: Draft has quote history and is no longer editable }
+    put:
+      operationId: updateAerialQuoteEstimate
+      tags: [estimates]
+      summary: Recalculate and update an eligible Aerial Quote draft
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AerialQuoteWorkInProgressInput" }
+      responses:
+        "200":
+          description: Recalculated estimate draft
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Estimate" }
+        "409": { description: Estimate is no longer eligible or measurements are stale }
 
   /aerial-quote/work-in-progress:
     post:
@@ -5176,6 +5219,36 @@ components:
             prospectId: { type: integer, nullable: true }
             notes: { type: string, nullable: true }
           required: [title]
+
+    AerialQuoteEditableEstimate:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        template: { type: string }
+        status: { type: string }
+        propertyId: { type: integer, nullable: true }
+        prospectId: { type: integer, nullable: true }
+        clientId: { type: integer, nullable: true }
+        subtotal: { type: number }
+        total: { type: number }
+        workAddress: { type: string, nullable: true }
+        lineItems:
+          type: array
+          items: { $ref: "#/components/schemas/EstimateLineItem" }
+        notes: { type: string, nullable: true }
+        measurementRevisionId: { type: integer, nullable: true }
+        services:
+          type: array
+          items:
+            type: object
+            properties:
+              serviceKey:
+                type: string
+                enum: [lawn_mowing, landscaping, parking_lot_cleaning, snow_removal, asphalt_sealing, property_maintenance]
+              profileVersion: { type: integer }
+            required: [serviceKey, profileVersion]
+      required: [id, title, template, status, subtotal, total, lineItems, measurementRevisionId, services]
 
     AerialQuoteWorkInProgressInput:
       type: object

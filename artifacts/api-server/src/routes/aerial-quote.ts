@@ -535,6 +535,144 @@ router.post("/estimates", async (req, res): Promise<void> => {
   }
 });
 
+router.get("/estimates/:id", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const business = await requestedBusiness(req);
+  if (!business || !Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "A valid business and estimate are required" });
+    return;
+  }
+  const [estimate] = await db.select().from(estimatesTable).where(and(
+    eq(estimatesTable.id, id),
+    eq(estimatesTable.businessId, business.id),
+    eq(estimatesTable.template, "Aerial Quote"),
+    eq(estimatesTable.status, "draft"),
+  )).limit(1);
+  if (!estimate || estimate.jobId != null) {
+    res.status(404).json({ error: "Editable Aerial Quote draft not found" });
+    return;
+  }
+  const events = await db.select({ id: estimateQuoteEventsTable.id })
+    .from(estimateQuoteEventsTable)
+    .where(eq(estimateQuoteEventsTable.estimateId, id))
+    .limit(1);
+  if (events.length) {
+    res.status(409).json({ error: "This estimate has quote history and can no longer be edited in Aerial Quote." });
+    return;
+  }
+  const snapshot = estimate.calculationSnapshot as any;
+  const services = Array.isArray(snapshot?.services)
+    ? snapshot.services.map((service: any) => ({
+      serviceKey: service.serviceKey,
+      profileVersion: service.profileVersion,
+    }))
+    : snapshot?.serviceKey && Number.isSafeInteger(snapshot?.profileVersion)
+      ? [{ serviceKey: snapshot.serviceKey, profileVersion: snapshot.profileVersion }]
+      : [];
+  res.json({
+    id: estimate.id,
+    title: estimate.title,
+    template: estimate.template,
+    status: estimate.status,
+    propertyId: estimate.propertyId,
+    prospectId: estimate.prospectId,
+    clientId: estimate.clientId,
+    subtotal: Number(estimate.subtotal ?? 0),
+    total: Number(estimate.total ?? 0),
+    workAddress: estimate.workAddress,
+    lineItems: estimate.lineItems,
+    notes: estimate.notes,
+    measurementRevisionId: snapshot?.measurementRevisionId ?? null,
+    services,
+  });
+});
+
+router.put("/estimates/:id", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  const parsed = SaveAerialQuoteWorkInProgressBody.safeParse(req.body);
+  const owner = await resolveMutationBusiness(req);
+  if (!Number.isSafeInteger(id) || id <= 0 || !parsed.success || !owner.ok) {
+    res.status(400).json({
+      error: !parsed.success ? parsed.error.message
+        : owner.ok ? "Invalid estimate ID" : owner.error,
+    });
+    return;
+  }
+  const [existing] = await db.select().from(estimatesTable).where(and(
+    eq(estimatesTable.id, id),
+    eq(estimatesTable.businessId, owner.business.id),
+    eq(estimatesTable.template, "Aerial Quote"),
+    eq(estimatesTable.status, "draft"),
+  )).limit(1);
+  if (!existing || existing.jobId != null) {
+    res.status(404).json({ error: "Editable Aerial Quote draft not found" });
+    return;
+  }
+  const events = await db.select({ id: estimateQuoteEventsTable.id })
+    .from(estimateQuoteEventsTable)
+    .where(eq(estimateQuoteEventsTable.estimateId, id))
+    .limit(1);
+  if (events.length) {
+    res.status(409).json({ error: "This estimate has quote history and can no longer be edited in Aerial Quote." });
+    return;
+  }
+  if (parsed.data.propertyId !== existing.propertyId
+    || (parsed.data.prospectId ?? null) !== (existing.prospectId ?? null)
+    || (parsed.data.clientId ?? null) !== (existing.clientId ?? null)) {
+    res.status(409).json({ error: "Changing an estimate's property or customer requires a new estimate." });
+    return;
+  }
+  if (!parsed.data.propertyId || !parsed.data.measurementRevisionId || !parsed.data.services.length) {
+    res.status(409).json({ error: "Choose a property, save a measurement revision, and add at least one priced service." });
+    return;
+  }
+  const [revision] = await db.select().from(propertyMeasurementRevisionsTable).where(and(
+    eq(propertyMeasurementRevisionsTable.id, parsed.data.measurementRevisionId),
+    eq(propertyMeasurementRevisionsTable.propertyId, parsed.data.propertyId),
+  )).limit(1);
+  const normalizeEntries = (entries: any[]) => entries.map(entry => ({
+    label: entry.label,
+    category: entry.category,
+    kind: entry.kind,
+    quantity: Number(entry.quantity),
+    unit: entry.unit,
+    notes: entry.notes ?? null,
+  }));
+  if (!revision || JSON.stringify(normalizeEntries(revision.entries as any[]))
+    !== JSON.stringify(normalizeEntries(parsed.data.measurementEntries as any[]))) {
+    res.status(409).json({ error: "Save the current measurements as a new revision before updating this estimate." });
+    return;
+  }
+  try {
+    const values = await buildWorkInProgressValues(parsed.data, owner.business.id);
+    const [updated] = await db.update(estimatesTable).set({
+      title: parsed.data.title.trim(),
+      ...values,
+      template: "Aerial Quote",
+      subtotal: String(values.subtotal),
+      total: String(values.total),
+      calculationSnapshot: {
+        propertyId: parsed.data.propertyId,
+        measurementRevisionId: parsed.data.measurementRevisionId,
+        services: (values.calculationSnapshot as any).serviceCalculations,
+      },
+    }).where(and(
+      eq(estimatesTable.id, id),
+      eq(estimatesTable.businessId, owner.business.id),
+      eq(estimatesTable.template, "Aerial Quote"),
+      eq(estimatesTable.status, "draft"),
+    )).returning();
+    if (!updated) {
+      res.status(409).json({ error: "This estimate changed while it was being updated. Reload it before continuing." });
+      return;
+    }
+    res.json(updated);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not update this estimate";
+    res.status(message.includes("not found") ? 404 : 409).json({ error: message });
+  }
+});
+
 const workInProgressTemplate = "Aerial Quote Work in Progress";
 
 function workInProgressResponse(estimate: any, draftState: Record<string, unknown>) {
