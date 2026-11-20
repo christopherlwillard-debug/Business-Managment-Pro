@@ -22,6 +22,14 @@ For the current state of each system, see `SYSTEM_REGISTRY.md`.
 - Documents remain reference materials and are not treated as verified measurements or geospatially accurate map geometry.
 - Applied the additive migration to development only. Verified API typecheck, focused property-document route tests, contractor-app typecheck and build, and the development schema check. No production database or deployment was touched.
 
+### Add one shared Property Workspace across profiles and Aerial Quote
+
+- Added a single `/properties/:propertyId` workspace linked from Client and Prospect Profiles. It reuses existing property, immutable measurement revision, private document, estimate, and Quote Center records.
+- Added the optional `property_type` field to the existing `properties` table; no measurement, document, or quote tables were added. Existing property and quote permission boundaries remain in force.
+- Kept map-derived geometry behind exact imagery-layer verification, retained numeric manual measurements, separated the non-billable property boundary from service measurements, and added unsaved-edit confirmation.
+- Verified contractor-app tests (53 files, 263 tests), app/API typechecks, app build, schema-contract check, focused Aerial Quote API tests (23), and signed-in Development desktop/mobile behavior using a temporary fixture that was removed and checked absent.
+- The full API suite still has 12 failures in two unchanged suites, reproduced in isolation; broader authenticated profile/document and complete WIP lifecycle browser scenarios remain outstanding. No production database or deployment was touched.
+
 ---
 
 ## 2026-11-14

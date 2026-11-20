@@ -313,3 +313,31 @@ mtime_ms = 1795112474629
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/33f8ca8c-093d-4d0b-814b-e5fee68ed783/8021b490-fd6b-457f-9702-e65881bfa56c"
 storage_version_token = "1795112483711489"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "5JF-OSl0jH5JqGvYkcwmk"
+uri = "file://generated-artifacts/property-workspace-desktop.jpg"
+type = "image"
+title = "Property Workspace — Desktop"
+description = "Signed-in Development desktop view using a temporary test property. The fixture was removed after verification."
+logical_id = "422eac11-bc79-4d20-904f-bdb9a4cc35e0"
+content_hash = "sha256:2559ded7ecd69bc3046edc9e6d0733ccf1c76f1339ca9a650ac5303b60b0edf0"
+size = 178161
+mtime_ms = 1795137017812
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/422eac11-bc79-4d20-904f-bdb9a4cc35e0/ef59891e-6d9a-4761-9c79-56bef09c299f"
+storage_version_token = "1795137066596254"
+content_type = "image/jpeg"
+
+[[outputs]]
+id = "PVVg28HaidCxs_H4k4bfF"
+uri = "file://generated-artifacts/property-workspace-mobile.jpg"
+type = "image"
+title = "Property Workspace — Mobile"
+description = "Signed-in Development mobile view and interaction check. The temporary test property was removed after verification."
+logical_id = "c8e37557-4712-490c-b06c-197d9b71f15b"
+content_hash = "sha256:45182eaf59a40f3e03a0dfba8c9078941cdcd7fb4d06a51466a743be2812d5f5"
+size = 58404
+mtime_ms = 1795137022536
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:41df5f58-73d1-407a-b282-b6c732849e82/c8e37557-4712-490c-b06c-197d9b71f15b/24ee082d-f7d3-4b04-aab8-ff13f5d3f865"
+storage_version_token = "1795137067388676"
+content_type = "image/jpeg"

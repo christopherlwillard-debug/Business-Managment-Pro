@@ -1,8 +1,8 @@
 # BuildPro — Property Measurement & Takeoff Architecture
 
-**Status:** Approved implementation; shared Property Workspace in development verification (production excluded)
+**Status:** Implemented in Development; signed-in desktop/mobile verification passed; production excluded
 **Prepared:** 2026-11-19
-**Scope:** Repository-verified review of the existing CRM, property, measurement, Aerial Quote, estimate, file-storage, and map paths. The architecture audit used source code only; the approved implementation later applied one nullable field to the Development database. Production remains untouched.
+**Scope:** Repository-verified review of the existing CRM, property, measurement, Aerial Quote, estimate, file-storage, and map paths. The implementation reuses those systems and adds one nullable field to the existing Development `properties` table. Signed-in desktop/mobile verification used a temporary Development property and manual measurement, both removed afterward. Production remains untouched.
 
 ## 1. Executive summary
 

@@ -49,7 +49,7 @@
 
 **Testing:** Owner and valid property-grant access; unrelated business denial; direct object-path guessing denial; unsupported/oversized file rejection; conversion preserves one association; removed/archive records do not leave exposed blobs.
 
-## Phase 3 — Shared property workspace and layers (implementation complete; verification in progress)
+## Phase 3 — Shared property workspace and layers (implementation and responsive QA complete)
 
 **Purpose:** Make the property inventory accessible from Client and Prospect Profiles and Aerial Quote.
 
@@ -59,7 +59,7 @@
 4. Support multiple same-category areas, named linear features, and editable custom categories.
 5. Keep the map responsive; on mobile the toolbar wraps, the map remains first, the inventory stays in the scrollable page, and unsaved edits prompt before discard or navigation.
 
-**Testing:** Multiple properties, empty/loading/error states, desktop/mobile layout, touch targets, category visibility, boundary/service separation, and unsaved-edit protection. Signed-in visual validation remains in progress.
+**Testing:** Signed-in Development desktop and mobile views verified using a temporary property and manual measurement. The map and measurement inventory rendered at both sizes with no horizontal overflow; mobile measurement editing was opened, a row was added, and Cancel displayed the unsaved-change confirmation. No browser writes were allowed during those interactions, and the fixture was removed. Other permission and layer edge cases remain in Phase 5.
 
 ## Phase 4 — Revision-safe measurement and quote integration (implemented)
 
@@ -81,6 +81,10 @@
 4. Confirm only development data is involved and that no production request, migration, provider credential change, or deployment occurred.
 5. Update architecture governance documents after the completed implementation and test results are recorded.
 
+**Completed checks:** Contractor app suite passed (53 files, 263 tests); app and API typechecks passed; contractor app production build passed; schema-contract live check passed; focused Aerial Quote API suite passed (23 tests). Signed-in desktop/mobile captures and the mobile unsaved-edit check passed. The temporary property/revision fixture was removed and verified absent afterward.
+
+**Outstanding test result:** The full API suite reported 12 failures in two unchanged suites (`accrued-bonus-profit.test.ts` and `estimate-quote-delivery.integration.test.ts`); both suites reproduced their failures when run individually. The focused Aerial Quote API suite passed. Authenticated browser coverage for cross-profile links, document permissions, and the complete multi-service/WIP lifecycle remains outstanding.
+
 **Release gate:** No production rollout is included in this roadmap. Any later production work requires a separate explicit approval and deployment/data plan.
 
 ## Dependency order
@@ -94,7 +98,7 @@ Phase 0: approved rights + existing-system decision
             └─ Phase 5: typechecks, tests, and desktop/mobile verification
 ```
 
-Phase 5 is the remaining development validation gate; it does not authorize production deployment.
+Phase 5 remains the development validation gate for the outstanding browser scenarios and unrelated API test failures; it does not authorize production deployment.
 
 ## Deferred / not included
 

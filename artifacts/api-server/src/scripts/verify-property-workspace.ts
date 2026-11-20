@@ -1,5 +1,13 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import {
+  db,
+  propertiesTable,
+  propertyBusinessAccessTable,
+  propertyMeasurementRevisionsTable,
+} from "@workspace/db";
 import { createTestLoginProof, deleteSession, SESSION_COOKIE } from "../lib/auth.js";
 import { launchBrowser } from "../lib/launchBrowser.js";
 
@@ -15,7 +23,65 @@ const browser = await launchBrowser();
 let sessionId: string | undefined;
 let propertyId: number | undefined;
 let businessId: number | undefined;
+let fixtureLabel: string | undefined;
 let selectedCounts = { revisions: 0, measurements: 0, documents: 0, quotes: 0 };
+const fixtureWrites: string[] = [];
+
+async function postDevelopmentFixture(url: string, body: unknown) {
+  if (!sessionId) throw new Error("Development test session is not available.");
+  const target = new URL(url, previewUrl);
+  const allowedPath = target.pathname === "/api/aerial-quote/properties"
+    || /^\/api\/aerial-quote\/properties\/\d+\/measurement-revisions$/.test(target.pathname);
+  if (target.origin !== previewUrl || target.searchParams.get("businessId") == null || !allowedPath) {
+    throw new Error("Refusing an unapproved Development fixture write.");
+  }
+  const response = await fetch(target, {
+    method: "POST",
+    headers: {
+      cookie: `${SESSION_COOKIE}=${sessionId}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  fixtureWrites.push(`${response.status} ${target.pathname}`);
+  const payload = await response.json().catch(() => null) as { id?: number; error?: string } | null;
+  if (!response.ok) {
+    throw new Error(`Development fixture request failed (${response.status}): ${payload?.error ?? "unknown error"}`);
+  }
+  return payload;
+}
+
+async function removeDevelopmentFixture() {
+  if (!fixtureLabel || businessId == null) return;
+  const [fixture] = await db.select({ id: propertiesTable.id })
+    .from(propertiesTable)
+    .where(and(
+      eq(propertiesTable.businessId, businessId),
+      eq(propertiesTable.label, fixtureLabel),
+    ))
+    .limit(1);
+  if (!fixture) return;
+  await db.transaction(async tx => {
+    await tx.delete(propertyMeasurementRevisionsTable)
+      .where(eq(propertyMeasurementRevisionsTable.propertyId, fixture.id));
+    await tx.delete(propertyBusinessAccessTable)
+      .where(eq(propertyBusinessAccessTable.propertyId, fixture.id));
+    await tx.delete(propertiesTable).where(and(
+      eq(propertiesTable.id, fixture.id),
+      eq(propertiesTable.businessId, businessId!),
+      eq(propertiesTable.label, fixtureLabel!),
+    ));
+  });
+  const [remaining] = await db.select({ id: propertiesTable.id })
+    .from(propertiesTable)
+    .where(and(
+      eq(propertiesTable.businessId, businessId),
+      eq(propertiesTable.label, fixtureLabel),
+    ))
+    .limit(1);
+  if (remaining) throw new Error("Temporary Development fixture cleanup could not be verified.");
+  console.log(JSON.stringify({ developmentFixture: "removed", fixtureWrites }));
+}
 
 function blockWrites(page: Awaited<ReturnType<typeof browser.newPage>>) {
   const blockedWrites: string[] = [];
@@ -74,19 +140,55 @@ try {
       return { status: response.status, records: response.ok ? await response.json() : [] };
     });
     const businesses = businessesResult.status === 200 && Array.isArray(businessesResult.records)
-      ? businessesResult.records as Array<{ id: number }>
+      ? businessesResult.records as Array<{ id: number; slug?: string; isActive?: boolean }>
       : [];
-    const scopedRecords: Array<{ id: number; businessId: number; accessPermission?: string; [key: string]: unknown }> = [];
-    for (const business of businesses) {
-      const scopedUrl = new URL("/api/aerial-quote/properties", previewUrl);
-      scopedUrl.searchParams.set("businessId", String(business.id));
-      const scopedResult = await probePage.evaluate(async url => {
-        const response = await fetch(url, { credentials: "include" });
-        return { status: response.status, records: response.ok ? await response.json() : [] };
-      }, scopedUrl.toString());
-      if (scopedResult.status === 200 && Array.isArray(scopedResult.records)) scopedRecords.push(...scopedResult.records);
-    }
-    propertyRecords = scopedRecords;
+    const business = businesses.find(candidate => candidate.slug === "general_contracting")
+      ?? businesses.find(candidate => candidate.isActive)
+      ?? businesses[0];
+    if (!business) throw new Error("No Development business was available for the approved temporary fixture.");
+    businessId = business.id;
+    fixtureLabel = `TEMP QA PROPERTY ${randomUUID()}`;
+    const property = await postDevelopmentFixture(
+      `/api/aerial-quote/properties?businessId=${business.id}`,
+      {
+        businessId: business.id,
+        label: fixtureLabel,
+        propertyType: "Commercial",
+        street: "4710 Frederica St",
+        city: "Owensboro",
+        state: "KY",
+        zip: "42301",
+        notes: "Temporary Development visual QA fixture; automatically removed after screenshots.",
+      },
+    );
+    if (!property?.id) throw new Error("Development property fixture was not created.");
+    propertyId = property.id;
+    const revision = await postDevelopmentFixture(
+      `/api/aerial-quote/properties/${property.id}/measurement-revisions?businessId=${business.id}`,
+      {
+        businessId: business.id,
+        source: "manual",
+        notes: "Temporary visual QA measurement; automatically removed after screenshots.",
+        entries: [{
+          label: "Front lawn",
+          category: "Lawn / Grass",
+          kind: "area",
+          quantity: 4200,
+          unit: "sq_ft",
+          color: "#71af54",
+          measurementMethod: "manual",
+          geometryMethod: "manual",
+          notes: "Temporary visual QA measurement.",
+        }],
+      },
+    );
+    if (!revision?.id) throw new Error("Development measurement fixture was not created.");
+    propertyRecords = [{
+      ...property,
+      id: property.id,
+      businessId: business.id,
+      accessPermission: "manage",
+    }];
   }
   if (propertyRecords.length === 0) {
     throw new Error(`No accessible Development property records were returned (initial HTTP ${propertiesResult.status}).`);
@@ -146,7 +248,11 @@ try {
     { name: "mobile", width: 402, height: 874 },
   ]) {
     const page = await browser.newPage();
-    await page.setViewport({ width: viewport.width, height: viewport.height });
+    await page.setViewport({
+      width: viewport.width,
+      height: viewport.height,
+      ...(viewport.name === "mobile" ? { isMobile: true, hasTouch: true, deviceScaleFactor: 1 } : {}),
+    });
     await page.evaluateOnNewDocument(id => localStorage.setItem("buildpro_selection_mode", String(id)), businessId);
     await page.setCookie({ name: SESSION_COOKIE, value: sessionId, url: previewUrl, httpOnly: true, sameSite: "Lax" });
     const { blockedWrites, pageErrors } = blockWrites(page);
@@ -172,15 +278,31 @@ try {
     });
     const screenshotPath = path.join(outputDir, `property-workspace-${viewport.name}.jpg`);
     await page.screenshot({ path: screenshotPath, type: "jpeg", quality: 82, fullPage: true });
-    let editingBehavior = { openedMeasurementEditor: false, addedManualRow: false, confirmedUnsavedGuard: false };
+    let editingBehavior = {
+      openedMeasurementEditor: false,
+      addedManualRow: false,
+      touchTargetsAtLeast44px: false,
+      confirmedUnsavedGuard: false,
+    };
     if (viewport.name === "mobile") {
       await page.click('[data-testid="button-measure-property"]');
       await page.waitForSelector('[data-testid="button-add-measurement"]', { timeout: 5000 });
       editingBehavior.openedMeasurementEditor = true;
       const beforeRows = await page.$$eval('[data-testid^="measurement-row-"]', rows => rows.length);
-      await page.click('[data-testid="button-add-measurement"]');
+      await page.$eval('[data-testid="button-add-measurement"]', element => element.scrollIntoView({ block: "center" }));
+      const addButtonPoint = await page.$eval('[data-testid="button-add-measurement"]', element => {
+        const bounds = element.getBoundingClientRect();
+        return { x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + bounds.height / 2) };
+      });
+      await page.touchscreen.tap(addButtonPoint.x, addButtonPoint.y);
+      await page.waitForSelector(`[data-testid="input-measurement-name-${beforeRows}"]`, { timeout: 5000 });
       const afterRows = await page.$$eval('[data-testid^="measurement-row-"]', rows => rows.length);
       editingBehavior.addedManualRow = afterRows === beforeRows + 1;
+      const touchTargetHeights = await page.evaluate(() =>
+        ["button-measure-property", "button-add-measurement", "button-cancel-revision", "button-save-revision"]
+          .map(testId => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.getBoundingClientRect().height ?? 0),
+      );
+      editingBehavior.touchTargetsAtLeast44px = touchTargetHeights.every(height => height >= 44);
       let promptDismissed = false;
       page.once("dialog", async dialog => {
         if (dialog.type() === "confirm") {
@@ -188,9 +310,9 @@ try {
           await dialog.dismiss();
         }
       });
-      await page.click('[data-testid="button-build-quote"]');
+      await page.click('[data-testid="button-cancel-revision"]');
       await new Promise(resolve => setTimeout(resolve, 150));
-      editingBehavior.confirmedUnsavedGuard = promptDismissed && !page.url().includes("/aerial-quote?propertyId=");
+      editingBehavior.confirmedUnsavedGuard = promptDismissed;
     }
     const passed = layout.authenticated
       && layout.inventoryVisible
@@ -200,7 +322,7 @@ try {
       && blockedWrites.length === 0
       && pageErrors.length === 0
       && (viewport.name !== "mobile" || Object.values(editingBehavior).every(Boolean));
-    if (!passed) throw new Error(`${viewport.name} workspace verification failed: ${JSON.stringify({ layout, blockedWrites, pageErrors })}`);
+    if (!passed) throw new Error(`${viewport.name} workspace verification failed: ${JSON.stringify({ layout, editingBehavior, blockedWrites, pageErrors })}`);
     console.log(JSON.stringify({
       viewport: viewport.name,
       ...layout,
@@ -213,6 +335,16 @@ try {
     await page.close();
   }
 } finally {
-  if (sessionId) await deleteSession(sessionId);
-  await browser.close();
+  let cleanupError: unknown;
+  try {
+    await removeDevelopmentFixture();
+  } catch (error) {
+    cleanupError = error;
+  }
+  try {
+    if (sessionId) await deleteSession(sessionId);
+  } finally {
+    await browser.close();
+  }
+  if (cleanupError) throw cleanupError;
 }
