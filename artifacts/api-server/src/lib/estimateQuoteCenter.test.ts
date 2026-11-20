@@ -54,6 +54,15 @@ describe("buildEstimateQuoteCenter", () => {
     expect(result.summary.potentialValue).toBe(0);
   });
 
+  it("keeps the saved work address visible for an unsent estimate draft", () => {
+    const result = buildEstimateQuoteCenter([{
+      ...baseEstimate,
+      template: "Aerial Quote",
+      workAddress: "100 Temporary QA Lane, Owensboro, KY",
+    } as never], [], new Date("2026-11-11T12:00:00Z"));
+    expect(result.items[0].workAddress).toBe("100 Temporary QA Lane, Owensboro, KY");
+  });
+
   it("keeps online acceptance separate from authorization and uses frozen revision value", () => {
     const now = new Date("2026-11-11T12:00:00Z");
     const result = buildEstimateQuoteCenter(

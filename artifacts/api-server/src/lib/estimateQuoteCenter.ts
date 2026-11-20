@@ -168,7 +168,9 @@ export function buildEstimateQuoteCenter(
       decisionContact: decisions[0]
         ? String(decisionMetadata?.contactName ?? customerSnapshot.customerName ?? "") || null
         : null,
-      workAddress: typeof customerSnapshot.workAddress === "string" ? customerSnapshot.workAddress : null,
+      workAddress: typeof customerSnapshot.workAddress === "string"
+        ? customerSnapshot.workAddress
+        : typeof estimate.workAddress === "string" ? estimate.workAddress : null,
       terms: typeof customerSnapshot.terms === "string" ? customerSnapshot.terms : null,
       acceptedScope,
       authorizationStatus: authorized ? "authorized" : "not_authorized",

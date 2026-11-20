@@ -63,6 +63,8 @@ const h = vi.hoisted(() => ({
     },
     createdAt: new Date("2026-11-12T12:00:00.000Z"),
   },
+  pricingProfileQueue: [] as Array<Record<string, any>>,
+  requestPath: "",
   selectedTables: [] as unknown[],
   inserts: [] as unknown[],
   updates: [] as Array<{ table: unknown; values: Record<string, unknown> }>,
@@ -80,8 +82,15 @@ vi.mock("@workspace/db", () => {
       return h.grants.filter(grant => grant.businessId === h.businessId && grant.revokedAt === null);
     }
     if (table === h.tables.revisions) return [h.revision];
-    if (table === h.tables.pricingProfiles) return [h.pricingProfile];
-    if (table === h.tables.estimates) return h.activeEstimate ? [h.activeEstimate] : [];
+    if (table === h.tables.pricingProfiles) {
+      return h.pricingProfileQueue.length ? [h.pricingProfileQueue.shift()] : [h.pricingProfile];
+    }
+    if (table === h.tables.estimates) {
+      if (!h.activeEstimate) return [];
+      if (h.requestPath.includes("/work-in-progress")
+        && h.activeEstimate.template !== "Aerial Quote Work in Progress") return [];
+      return [h.activeEstimate];
+    }
     if (table === h.tables.quoteEvents) return h.quoteEvents;
     return [];
   };
@@ -210,6 +219,10 @@ const { default: aerialQuoteRouter } = await import("./aerial-quote");
 
 const app = express();
 app.use(express.json());
+app.use((req, _res, next) => {
+  h.requestPath = req.path;
+  next();
+});
 app.use("/aerial-quote", aerialQuoteRouter);
 
 function expectSelects(...tables: unknown[]) {
@@ -247,8 +260,19 @@ beforeEach(() => {
     propertyType: null,
     referenceDocuments: [],
   });
+  Object.assign(h.revision, {
+    id: 201,
+    propertyId: 101,
+    revision: 1,
+    source: "manual",
+    entries: [{ label: "Parking area", category: "Parking", kind: "area", quantity: 1000, unit: "sq_ft" }],
+    notes: null,
+    createdAt: new Date("2026-11-12T12:00:00.000Z"),
+  });
   h.objectMetadata = { size: 512, contentType: "application/pdf" };
   h.grants = [];
+  h.pricingProfileQueue = [];
+  h.requestPath = "";
   h.selectedTables.length = 0;
   h.inserts.length = 0;
   h.updates.length = 0;
@@ -745,7 +769,35 @@ describe("Aerial Quote property permission routes", () => {
     expectSelects(propertiesTable, propertyMeasurementRevisionsTable, servicePricingProfileVersionsTable, prospectsTable);
   });
 
-  it("autosaves several services into one private estimate without inserting duplicates", async () => {
+  it("resumes one private estimate with each service's pinned pricing version and combines server totals", async () => {
+    h.revision.entries = [{
+      label: "Front lawn",
+      category: "Lawn",
+      kind: "area",
+      quantity: 4200,
+      unit: "sq_ft",
+    }];
+    const profile = (id: number, serviceKey: string, version: number, label: string, amount: number) => ({
+      ...h.pricingProfile,
+      id,
+      serviceKey,
+      version,
+      displayName: `${serviceKey} v${version}`,
+      rules: {
+        ...h.pricingProfile.rules,
+        components: [{
+          ...h.pricingProfile.rules.components[0],
+          label,
+          category: serviceKey,
+          amount,
+          measurementCategory: "Lawn",
+          kind: "area",
+          unit: "sq_ft",
+        }],
+      },
+    });
+    const lawnV2 = profile(302, "lawn_mowing", 2, "Weekly mowing", 0.05);
+    const landscapingV1 = profile(303, "landscaping", 1, "Landscape care", 0.03);
     const draft = {
       businessId: 11,
       propertyId: 101,
@@ -757,11 +809,12 @@ describe("Aerial Quote property permission routes", () => {
       measurementEntries: h.revision.entries,
       measurementNotes: null,
       services: [
-        { serviceKey: "snow_removal", profileVersion: 1 },
+        { serviceKey: "lawn_mowing", profileVersion: 2 },
         { serviceKey: "landscaping", profileVersion: 1 },
       ],
       draftState: { measurementDirty: false },
     };
+    h.pricingProfileQueue.push(lawnV2, landscapingV1);
     const first = await request(app).post("/aerial-quote/work-in-progress").send(draft);
     expect(first.status).toBe(201);
     expect(first.body).toMatchObject({
@@ -769,14 +822,52 @@ describe("Aerial Quote property permission routes", () => {
       template: "Aerial Quote Work in Progress",
       status: "draft",
       lineItems: expect.arrayContaining([
-        expect.objectContaining({ description: expect.stringContaining("snow removal") }),
-        expect.objectContaining({ description: expect.stringContaining("landscaping") }),
+        expect.objectContaining({
+          description: "lawn mowing — Weekly mowing",
+          category: "lawn_mowing",
+          quantity: 4200,
+          unitCost: 0.05,
+          total: 210,
+        }),
+        expect.objectContaining({
+          description: "landscaping — Landscape care",
+          category: "landscaping",
+          quantity: 4200,
+          unitCost: 0.03,
+          total: 126,
+        }),
       ]),
-      total: 200,
+      subtotal: 336,
+      total: 336,
     });
+    expect(h.activeEstimate?.calculationSnapshot.serviceCalculations).toMatchObject([
+      { serviceKey: "lawn_mowing", profileVersion: 2, calculation: { subtotal: 210 } },
+      { serviceKey: "landscaping", profileVersion: 1, calculation: { subtotal: 126 } },
+    ]);
     expect(h.inserts.filter((item: any) => item.table === estimatesTable)).toHaveLength(1);
     expectSelects(propertiesTable, propertyMeasurementRevisionsTable, servicePricingProfileVersionsTable, servicePricingProfileVersionsTable);
 
+    const listedDrafts = await request(app).get("/aerial-quote/work-in-progress").query({ businessId: 11 });
+    expect(listedDrafts.status).toBe(200);
+    expect(listedDrafts.body).toHaveLength(1);
+    expect(listedDrafts.body[0]).toMatchObject({
+      id: first.body.id,
+      draftState: {
+        services: [
+          { serviceKey: "lawn_mowing", profileVersion: 2 },
+          { serviceKey: "landscaping", profileVersion: 1 },
+        ],
+      },
+    });
+    const resumed = await request(app)
+      .get(`/aerial-quote/work-in-progress/${first.body.id}`)
+      .query({ businessId: 11 });
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.id).toBe(first.body.id);
+    expect(resumed.body.total).toBe(336);
+    expectSelects(estimatesTable, estimatesTable);
+
+    h.pricingProfileQueue.push(lawnV2, landscapingV1);
     const second = await request(app).post("/aerial-quote/work-in-progress").send({
       ...draft,
       estimateId: first.body.id,
@@ -787,6 +878,7 @@ describe("Aerial Quote property permission routes", () => {
     expect(second.body.title).toBe("Seasonal property service — renamed");
     expect(h.inserts.filter((item: any) => item.table === estimatesTable)).toHaveLength(1);
     expect(h.updates.some(update => update.table === estimatesTable)).toBe(true);
+    expect(second.body.total).toBe(336);
     expectSelects(
       propertiesTable,
       propertyMeasurementRevisionsTable,
@@ -796,6 +888,7 @@ describe("Aerial Quote property permission routes", () => {
       estimateQuoteEventsTable,
     );
 
+    h.pricingProfileQueue.push(lawnV2, landscapingV1);
     const completed = await request(app)
       .post(`/aerial-quote/work-in-progress/${first.body.id}/complete`)
       .query({ businessId: 11 });
@@ -804,7 +897,8 @@ describe("Aerial Quote property permission routes", () => {
       id: first.body.id,
       template: "Aerial Quote",
       status: "draft",
-      total: "200",
+      subtotal: "336",
+      total: "336",
     });
     expectSelects(
       estimatesTable,
@@ -813,6 +907,35 @@ describe("Aerial Quote property permission routes", () => {
       servicePricingProfileVersionsTable,
       servicePricingProfileVersionsTable,
     );
+
+    const quoteCenterDraft = await request(app)
+      .get(`/aerial-quote/estimates/${first.body.id}`)
+      .query({ businessId: 11 });
+    expect(quoteCenterDraft.status).toBe(200);
+    expect(quoteCenterDraft.body).toMatchObject({
+      id: first.body.id,
+      template: "Aerial Quote",
+      status: "draft",
+      measurementRevisionId: 201,
+      total: 336,
+      services: [
+        { serviceKey: "lawn_mowing", profileVersion: 2 },
+        { serviceKey: "landscaping", profileVersion: 1 },
+      ],
+    });
+    expect(h.quoteEvents).toHaveLength(0);
+    expectSelects(estimatesTable, estimateQuoteEventsTable);
+
+    const noLongerResumable = await request(app)
+      .get(`/aerial-quote/work-in-progress/${first.body.id}`)
+      .query({ businessId: 11 });
+    expect(noLongerResumable.status).toBe(404);
+    const noLongerListed = await request(app)
+      .get("/aerial-quote/work-in-progress")
+      .query({ businessId: 11 });
+    expect(noLongerListed.status).toBe(200);
+    expect(noLongerListed.body).toEqual([]);
+    expectSelects(estimatesTable, estimatesTable);
   });
 });
 

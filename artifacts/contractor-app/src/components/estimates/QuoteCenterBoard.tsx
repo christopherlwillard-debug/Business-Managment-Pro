@@ -297,6 +297,12 @@ export function QuoteCenterBoard({
             const followUpItem = selectedItem as QuoteItemFollowUp;
             const isDraft = selectedItem.documentStatus === "draft";
             const pendingSchedule = followUpItem.nextFollowUpEventId != null && followUpItem.nextFollowUpSource != null && (selectedItem.followUpDue || selectedItem.nextFollowUpAt);
+            const aerialServiceCount = new Set((selectedEstimate.lineItems ?? [])
+              .map(line => line.category?.trim())
+              .filter((category): category is string => Boolean(category))).size;
+            const serviceCount = selectedEstimate.template === "Aerial Quote" && aerialServiceCount > 0
+              ? aerialServiceCount
+              : selectedItem.acceptedScope?.length ?? selectedEstimate.lineItems?.length ?? 0;
             return <>
               <div className="flex items-start justify-between gap-2"><div><p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Selected Quote · Q-{selectedItem.estimateId}</p><h2 className="mt-1 text-lg font-bold leading-tight text-white">{selectedItem.title}</h2></div><span className="rounded-md bg-slate-700 px-2 py-1 text-[10px] font-semibold text-slate-200">{documentLabel(selectedItem.documentStatus)}</span></div>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -309,7 +315,7 @@ export function QuoteCenterBoard({
               <p className="mt-3 text-sm font-semibold text-slate-200">{selectedItem.clientName || "No customer linked"}</p><p className="mt-1 flex items-start gap-1 text-xs text-slate-400"><MapPin className="mt-0.5 h-3 w-3 shrink-0" />{selectedItem.workAddress || "No property address recorded"}</p>
               <div className="my-4 space-y-2 border-y border-slate-700 py-3 text-xs text-slate-300">
                 <div className="flex justify-between gap-3"><span>Revision</span><span>v{selectedItem.revision}</span></div>
-                <div className="flex justify-between gap-3"><span>Services</span><span>{selectedItem.acceptedScope?.length ?? selectedEstimate.lineItems?.length ?? 0}</span></div>
+                <div className="flex justify-between gap-3"><span>Services</span><span data-testid="selected-quote-service-count">{serviceCount}</span></div>
                 <div className="flex justify-between gap-3"><span>Business line</span><span className="capitalize">{selectedEstimate.businessLine?.replaceAll("_", " ") || selectedEstimate.jobType || "—"}</span></div>
               </div>
               <div className="space-y-2">

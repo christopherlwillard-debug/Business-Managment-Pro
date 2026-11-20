@@ -829,7 +829,19 @@ export default function AerialQuoteManual() {
       setRevisionId(null);
       setEstimateTitle("");
       setShowPropertyForm(true);
+      setPropertyForm({ label: "", street: "", city: "", state: "", zip: "", clientId: "", notes: "" });
+      setPropertyDetailsOpen(false);
       setIsEditingProperty(false);
+      setNewProspect(false);
+      setProspectContact({ name: "", phone: "", email: "" });
+      setProfileId(null);
+      setProfileComponents([]);
+      setComponentLabel("");
+      setComponentCategory("");
+      setRate("");
+      setMinimumCharge("");
+      setMarginMode("none");
+      setMarginPercent("");
       window.history.replaceState({}, "", "/aerial-quote");
       await refreshBase();
     } catch (err) { notifyError(err); } finally { setBusy(false); }
