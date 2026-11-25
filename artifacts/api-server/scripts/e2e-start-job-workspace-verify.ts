@@ -203,12 +203,11 @@ async function main() {
     const row = `[data-testid="compact-job-row-${job.id}"]`;
     await page.waitForSelector(row, { timeout: 30_000 });
     await page.$eval(`[data-testid="job-card-open-${job.id}"]`, element => (element as HTMLButtonElement).click());
-    const workspace = `[data-testid="job-workspace-job-${job.id}"]`;
+    const workspace = `[data-testid="job-workspace-${job.id}"]`;
     await page.waitForSelector(workspace, { timeout: 20_000 });
-    const activeButtonText = await page.$eval(workspace, element =>
-      [...element.querySelectorAll("button")].find(button => button.textContent?.trim() === "MARK ACTIVE")?.textContent?.trim() ?? null,
-    );
-    if (activeButtonText !== "MARK ACTIVE") throw new Error("Start Job / Mark Active action is not visible for the eligible fixture");
+    const activeButton = `[data-testid="job-mark-active-${job.id}"]`;
+    await page.waitForSelector(activeButton, { timeout: 20_000 });
+    const activeActionVisible = await page.$(activeButton) != null;
 
     const profitBefore = await page.evaluate(async id => {
       const response = await fetch(`/api/jobs/${id}/profit`, { credentials: "include" });
@@ -216,23 +215,18 @@ async function main() {
       return { status: response.status, values: { jobExpenses: data.jobExpenses, subLaborCost: data.subLaborCost, netProfit: data.netProfit } };
     }, job.id);
 
-    const buttons = await page.$$(`${workspace} button`);
-    const markActiveIndex = await page.$$eval(`${workspace} button`, elements =>
-      elements.findIndex(button => button.textContent?.trim() === "MARK ACTIVE"),
-    );
-    if (markActiveIndex < 0 || !buttons[markActiveIndex]) throw new Error("MARK ACTIVE button disappeared before click");
     const updateResponsePromise = page.waitForResponse(response =>
       response.request().method().toUpperCase() === "PUT"
       && new URL(response.url()).pathname === `/api/jobs/${job.id}`,
     { timeout: 20_000 });
-    await buttons[markActiveIndex].click();
+    await page.click(activeButton);
     const updateResponseObject = await updateResponsePromise;
     updateResponse = { status: updateResponseObject.status(), body: await updateResponseObject.text() };
     if (!updateResponseObject.ok()) throw new Error(`Status update returned ${updateResponseObject.status()}: ${updateResponse.body}`);
     await page.waitForFunction(id => {
-      const root = document.querySelector(`[data-testid="job-workspace-job-${id}"]`);
-      return !!root && root.querySelector("section h3")?.textContent?.trim() === "Active"
-        && ![...root.querySelectorAll("button")].some(button => button.textContent?.trim() === "MARK ACTIVE");
+      const root = document.querySelector(`[data-testid="job-workspace-${id}"]`);
+      const status = root?.querySelector(`[data-testid="job-workspace-status-${id}"]`)?.textContent?.trim();
+      return status === "Active" && !root?.querySelector(`[data-testid="job-mark-active-${id}"]`);
     }, { timeout: 20_000 }, job.id);
 
     const profitAfter = await page.evaluate(async id => {
@@ -279,7 +273,7 @@ async function main() {
     const body = allowedWrites[0]?.body as Record<string, unknown> | undefined;
     const result = {
       jobId: job.id,
-      actionVisible: activeButtonText === "MARK ACTIVE",
+      actionVisible: activeActionVisible,
       statusChangedToInProgress: afterJob?.status === "in_progress",
       onlyStatusWasSubmitted: allowedWrites.length === 1 && body?.status === "in_progress" && Object.keys(body).length === 1,
       datesAndPlanningUnchanged: afterJob?.startDate === beforeJob.startDate

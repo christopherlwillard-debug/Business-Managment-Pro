@@ -171,13 +171,14 @@ async function verifyPricingCase(
   await page.waitForSelector(`[data-testid="job-card-open-${jobId}"]`, { timeout: 30_000 });
   await page.click(`[data-testid="job-card-open-${jobId}"]`);
   await page.waitForSelector('[data-testid^="job-workspace-unified-"]', { timeout: 20_000 });
+  await page.click(`[data-testid="job-workspace-tab-work-${jobId}"]`);
 
   const opened = await page.evaluate(() => {
     const workspace = document.querySelector('[data-testid^="job-workspace-unified-"]');
     const button = Array.from(workspace?.querySelectorAll("button") ?? [])
       .find(element => {
         const text = (element.textContent ?? "").trim();
-        return text.includes("Other job details") || text.includes("Manufactured Home");
+        return text.includes("Manufactured home");
       }) as HTMLButtonElement | undefined;
     button?.click();
     return Boolean(button);

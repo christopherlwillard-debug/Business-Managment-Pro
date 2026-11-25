@@ -55,9 +55,14 @@ async function main() {
     await page.waitForSelector(row, { timeout: 25_000 });
     await page.$eval(row, element => (element.querySelector('button[data-testid^="job-card-open-"]') as HTMLButtonElement).click());
     await page.waitForSelector('[data-testid="job-workspace-unified-16"]', { timeout: 20_000 });
-    const lifecycleText = await page.$eval('[data-testid="job-workspace-unified-16"]', element => element.innerText.replace(/\s+/g, " ").trim());
-    const lifecycleButtons = await page.$$eval('[data-testid="job-workspace-unified-16"] button', buttons => buttons.map(button => button.innerText.replace(/\s+/g, " ").trim()).filter(Boolean));
-    const lifecycleResult = { jobId: 16, status: lifecycleText.includes("Not started") ? "Not started" : "visible status not matched", activeActionVisible: lifecycleButtons.some(text => text.includes("MARK ACTIVE")), finishActionVisible: lifecycleButtons.some(text => text.includes("FINISH JOB")), closeoutText: lifecycleText.slice(-700) };
+    const lifecycleResult = await page.evaluate(() => ({
+      jobId: 16,
+      status: document.querySelector('[data-testid="job-workspace-status-16"]')?.textContent?.trim() ?? "visible status not matched",
+      activeActionVisible: Boolean(document.querySelector('[data-testid="job-mark-active-16"]')),
+      finishActionVisible: Boolean(document.querySelector('[data-testid="job-finish-action-16"]')),
+      closeoutText: document.querySelector('[data-testid="job-closeout-16"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      workspaceText: document.querySelector('[data-testid="job-workspace-unified-16"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+    }));
 
     await page.goto(`${BASE}/jobs`, { waitUntil: "networkidle2", timeout: 60_000 });
     const payrollRow = '[data-testid="compact-job-row-188"]';

@@ -466,8 +466,7 @@ async function main() {
     await page.waitForSelector(`[data-testid="job-workspace-${markAllPaidFixture.jobId}"]`, { timeout: 15_000 });
     const closedJobFinishActionVisible = await page.$eval(
       `[data-testid="job-workspace-${markAllPaidFixture.jobId}"]`,
-      element => Array.from(element.querySelectorAll("button"))
-        .some(button => button.textContent?.includes("FINISH JOB")),
+      element => Boolean(element.querySelector('[data-testid^="job-finish-action-"]')),
     );
     record(
       "Closed job workspace does not offer Finish Job",

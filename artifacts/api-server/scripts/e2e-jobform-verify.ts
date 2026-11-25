@@ -397,35 +397,85 @@ async function main() {
       record("MH Production manufacturer/model test job was removed", cleanup.ok, `HTTP ${cleanup.status}`);
     }
 
-    // 8. Open a real existing job without changing it and verify both former
-    // workspace views now render together without tab navigation.
+    // 8. Open a real existing job without changing it and verify the five-tab
+    // command center exposes its primary navigation.
     await page.goto(`${BASE}/jobs`, { waitUntil: "networkidle2", timeout: 60_000 });
     await sleep(1000);
     const existingJobButton = await page.$('button[data-testid^="job-card-open-"]');
     if (!existingJobButton) {
       record("Existing job workspace opens", false, "No visible job card was available");
     } else {
-      await existingJobButton.click();
+      const existingJobButtonTestId = await existingJobButton.evaluate(element => element.getAttribute("data-testid"));
+      if (!existingJobButtonTestId) throw new Error("Existing job open button has no test identifier");
+      await page.click(`[data-testid="${existingJobButtonTestId}"]`);
       await page.waitForSelector('[data-testid^="job-workspace-unified-"]', { timeout: 15_000 });
       const workspaceState = await page.evaluate(() => {
         const root = document.querySelector<HTMLElement>('[data-testid^="job-workspace-unified-"]');
+        const tabs = ["overview", "work", "financials", "people", "files"]
+          .map(id => !!root?.querySelector(`[data-testid^="job-workspace-tab-${id}-"]`));
         return {
           unified: !!root,
           overview: !!root?.querySelector('[data-testid^="job-workspace-overview-"]'),
-          management: !!root?.querySelector('[data-testid^="job-workspace-job-"]'),
-          tabs: !!document.querySelector('[role="tablist"][aria-label="Job workspace"]'),
-          sections: ["details", "work", "subcontractors", "materials", "financials", "photos", "closeout"]
-            .map(id => !!root?.querySelector(`[data-testid^="job-section-${id}-"]`)),
+          tabs: !!root?.querySelector('[role="tablist"][aria-label="Job details"]'),
+          tabCount: tabs.filter(Boolean).length,
+          overviewSelected: root?.querySelector('[data-testid^="job-workspace-tab-overview-"]')?.getAttribute("aria-selected") === "true",
           retiredWorkday: !!root?.querySelector('[data-testid^="job-workspace-schedule-"]')
             || /Start Work Today|Done for Today|Daily work history/.test(root?.innerText ?? ""),
         };
       });
       record("Existing job opens the unified workspace",
-        workspaceState.unified && workspaceState.overview && workspaceState.management);
-      record("Former workspace tabs are removed", !workspaceState.tabs);
-      record("All seven direct job sections remain accessible", workspaceState.sections.every(Boolean));
+        workspaceState.unified && workspaceState.overview);
+      record("Five primary workspace tabs are available and Overview is selected",
+        workspaceState.tabs && workspaceState.tabCount === 5 && workspaceState.overviewSelected);
       record("Retired workday interface is absent", !workspaceState.retiredWorkday);
-      await page.screenshot({ path: `${SHOTS}/07-unified-job-workspace.png` });
+
+      const tabResults: Array<{ id: string; selected: boolean; panelVisible: boolean }> = [];
+      for (const id of ["overview", "work", "financials", "people", "files"]) {
+        await page.click(`[data-testid^="job-workspace-tab-${id}-"]`);
+        const result = await page.evaluate(tabId => {
+          const button = document.querySelector<HTMLButtonElement>(`[data-testid^="job-workspace-tab-${tabId}-"]`);
+          const panelId = button?.getAttribute("aria-controls");
+          const panel = panelId ? document.getElementById(panelId) : null;
+          return {
+            id: tabId,
+            selected: button?.getAttribute("aria-selected") === "true",
+            panelVisible: Boolean(panel && panel.getAttribute("aria-labelledby") === button?.id),
+          };
+        }, id);
+        tabResults.push(result);
+      }
+      const mobileOverflow = await page.$eval(
+        '[role="dialog"][data-testid^="job-workspace-"]',
+        element => element.scrollWidth > element.clientWidth + 2,
+      );
+      record("All five tabs switch content on mobile",
+        tabResults.length === 5 && tabResults.every(result => result.selected && result.panelVisible),
+        JSON.stringify(tabResults));
+      record("Mobile job workspace stays within viewport", !mobileOverflow);
+      await page.click('[data-testid^="job-workspace-tab-overview-"]');
+      await page.screenshot({ path: `${SHOTS}/08-job-command-center-mobile.png`, fullPage: true });
+
+      const desktopPage = await browser.newPage();
+      await desktopPage.setViewport({ width: 1440, height: 1000 });
+      await desktopPage.setRequestInterception(true);
+      desktopPage.on("request", (request: HTTPRequest) => {
+        if (["GET", "HEAD", "OPTIONS"].includes(request.method().toUpperCase())) {
+          void request.continue();
+        } else {
+          blockedWrites.push(`${request.method()} ${request.url()}`);
+          void request.abort("blockedbyclient");
+        }
+      });
+      await desktopPage.goto(`${BASE}/jobs`, { waitUntil: "networkidle2", timeout: 60_000 });
+      await desktopPage.waitForSelector('button[data-testid^="job-card-open-"]', { timeout: 30_000 });
+      await desktopPage.click('button[data-testid^="job-card-open-"]');
+      await desktopPage.waitForSelector('[data-testid^="job-workspace-unified-"]', { timeout: 20_000 });
+      const desktopTabCount = await desktopPage.$$eval(
+        '[role="tablist"][aria-label="Job details"] [role="tab"]',
+        tabs => tabs.length,
+      );
+      record("Desktop job workspace displays all five tabs", desktopTabCount === 5, `tabs=${desktopTabCount}`);
+      await desktopPage.screenshot({ path: `${SHOTS}/07-job-command-center-desktop.png`, fullPage: true });
     }
 
     // 9. Create disposable development-only jobs through the real form and
@@ -469,7 +519,10 @@ async function main() {
       const openedInWorkspace = await page.evaluate(() => {
         const unified = document.querySelector<HTMLElement>('[data-testid^="job-workspace-unified-"]');
         return !!unified && !!unified.querySelector('[data-testid^="job-workspace-overview-"]')
-          && !!unified.querySelector('[data-testid^="job-workspace-job-"]');
+          && !!unified.querySelector('[role="tablist"][aria-label="Job details"]')
+          && ["overview", "work", "financials", "people", "files"].every(id =>
+            !!unified.querySelector(`[data-testid^="job-workspace-tab-${id}-"]`),
+          );
       });
       const creationFeedback = await page.evaluate(() => document.body.innerText.slice(-900));
       record(`${workflow.label} creation opens the unified workspace`,

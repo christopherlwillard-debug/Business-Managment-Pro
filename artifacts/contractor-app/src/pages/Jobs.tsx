@@ -5,7 +5,7 @@ import { useUserPermissions } from "@/contexts/UserPermissions";
 import { useBusiness } from "@/contexts/BusinessContext";
 import { getJobOwningBusinessDisplay } from "@/lib/jobBusinessDisplay";
 import { getJobPropertyDisplay } from "@/lib/jobPropertyDisplay";
-import { getJobWorkspaceSections, isJobCreationStepVisible } from "@/lib/jobBuilderNavigation";
+import { getJobWorkspaceTabs, isJobCreationStepVisible, type JobWorkspaceTabId } from "@/lib/jobBuilderNavigation";
 import {
   useListJobs, useCreateJob, useUpdateJob, useDeleteJob,
   useListClients, useListSubcontractors, getJobInvoiceDraft,
@@ -90,7 +90,7 @@ import {
   Calculator, DollarSign, Receipt, Layers, TrendingUp,
   CreditCard, Copy, ExternalLink, Bell, ArrowRight, Wand2,
   Timer, BarChart2, PieChart, Pencil, Archive, History, RotateCcw, ImageIcon, Download, CheckSquare, Home, Wrench, Navigation, Fuel, Truck, RefreshCw,
-  CalendarDays, ChevronLeft, ChevronRight, ListTodo, Settings2,
+  CalendarDays, ChevronLeft, ChevronRight, ListTodo, Settings2, MoreVertical,
 } from "lucide-react";
 import { GCEstimateWizard } from "@/components/GCEstimateWizard";
 import { JobChecklistPanel } from "@/components/JobChecklistPanel";
@@ -2009,17 +2009,19 @@ function JobPaymentSummary({
   summary,
   status,
   onAction,
+  includeInvoice = true,
 }: {
   summary?: JobFinancialSummary;
   status: "loading" | "ready" | "error";
   onAction?: (area: "workers" | "subcontractors" | "owner", detail?: JobFinancialDetail) => void;
+  includeInvoice?: boolean;
 }) {
   if (status === "loading") {
     return (
       <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-3" aria-label="Loading payment summary">
         <div className="mb-2 h-3 w-28 animate-pulse rounded bg-muted" />
         <div className="grid grid-cols-2 gap-2">
-          {[1, 2, 3, 4].map(key => <div key={key} className="h-11 animate-pulse rounded-lg bg-muted" />)}
+          {Array.from({ length: includeInvoice ? 4 : 3 }, (_, index) => index).map(key => <div key={key} className="h-11 animate-pulse rounded-lg bg-muted" />)}
         </div>
       </div>
     );
@@ -2082,14 +2084,16 @@ function JobPaymentSummary({
     },
   ];
 
+  const visibleMetrics = includeInvoice ? metrics : metrics.filter(metric => metric.label !== "Invoice");
+
   return (
     <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Payment snapshot</span>
-        <span className="text-[10px] text-muted-foreground">Amounts still owed · separate from Job Financials</span>
+        <span className="text-[10px] text-muted-foreground">Amounts still owed</span>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {metrics.map(metric => (
+        {visibleMetrics.map(metric => (
           <div
             key={metric.label}
             role={metric.action ? "button" : undefined}
@@ -6285,6 +6289,8 @@ function JobCard({
   const [serviceBillingOpen, setServiceBillingOpen] = useState(false);
   const [tripsPanelOpen, setTripsPanelOpen] = useState(false);
   const [compactExpanded, setCompactExpanded] = useState(false);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<JobWorkspaceTabId>("overview");
+  const workspaceTabButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [localSubPaid, setLocalSubPaid] = useState(job.subPaid);
   const [displayProfitLoading, setDisplayProfitLoading] = useState(true);
   const [displayProfitError, setDisplayProfitError] = useState(false);
@@ -6623,68 +6629,144 @@ function JobCard({
     );
   }
 
-  function renderWorkspaceTab(tab: "job" | "overview" | "unified" = workspaceTab ?? "job") {
+  function renderWorkspaceTab(tab: "job" | "overview" | "unified" | JobWorkspaceTabId = workspaceTab ?? "job") {
     if (tab === "unified") {
+      const workspaceTabs = getJobWorkspaceTabs();
+      const profitDisplayState = getJobProfitDisplayState({
+        loading: displayProfitLoading,
+        profit: displayProfit,
+        profitError: displayProfitError,
+      });
+      const location = job.address
+        || job.locationName
+        || [job.city, job.state].filter(Boolean).join(", ")
+        || null;
+      const dates = job.startDate
+        ? `${formatDate(job.startDate)}${job.endDate ? ` – ${formatDate(job.endDate)}` : ""}`
+        : job.endDate ? formatDate(job.endDate) : null;
+      const workspaceTabIcons = {
+        overview: Eye,
+        work: CheckSquare,
+        financials: DollarSign,
+        people: Users,
+        files: FileText,
+      };
+      const focusWorkspaceTab = (index: number) => {
+        const nextIndex = (index + workspaceTabs.length) % workspaceTabs.length;
+        const nextTab = workspaceTabs[nextIndex];
+        setActiveWorkspaceTab(nextTab.id);
+        workspaceTabButtonRefs.current[nextIndex]?.focus();
+      };
       return (
-        <div className="space-y-4" data-testid={`job-workspace-unified-${job.id}`}>
-          <details open className="group rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center justify-between gap-3">
-                <span>
-                  <span className="block text-base font-bold text-foreground">At a glance</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">Job details, progress, financial summary, and quick access to common tools.</span>
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-              </span>
-            </summary>
-            <div className="mt-4 border-t border-border pt-4">
-              {renderWorkspaceTab("overview")}
+        <div className="space-y-3" data-testid={`job-workspace-unified-${job.id}`}>
+          <section
+            className="rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4"
+            aria-label="Job information"
+            data-testid={`job-information-strip-${job.id}`}
+          >
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {location && (
+                <div className="min-w-0 rounded-lg bg-muted/30 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Address</p>
+                  <p className="mt-1 truncate text-xs font-semibold text-foreground">{location}</p>
+                  {job.locationName && job.address && job.locationName !== job.address && (
+                    <p className="truncate text-[10px] text-muted-foreground">{job.address}</p>
+                  )}
+                </div>
+              )}
+              {businessMiles != null && (
+                <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">From shop</p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">{businessMiles} mi</p>
+                </div>
+              )}
+              {dates && (
+                <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Dates</p>
+                  <p className="mt-1 text-xs font-semibold text-foreground">{dates}</p>
+                </div>
+              )}
+              {profitDisplayState === "ready" && displayProfit?.netProfit != null && (
+                <div className="rounded-lg bg-emerald-50 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">Profit</p>
+                  <p className={`mt-1 text-xs font-bold tabular-nums ${displayProfit.netProfit < 0 ? "text-red-700" : "text-emerald-800"}`}>
+                    {formatCurrency(displayProfit.netProfit)}
+                  </p>
+                </div>
+              )}
             </div>
-          </details>
-          <details open className="group rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <span className="flex items-center justify-between gap-3">
-                <span>
-                  <span className="block text-base font-bold text-foreground">Manage this job</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">Work tools, materials, subcontractor pay, history, and closeout.</span>
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-              </span>
-            </summary>
-            <div className="mt-4 border-t border-border pt-4">
-              {renderWorkspaceTab("job")}
-            </div>
-          </details>
+            {!isClosed && !isCompleted && String(job.status) !== "active" && String(job.status) !== "in_progress" && canEdit("jobs") && (
+              <button
+                type="button"
+                onClick={() => void markJobActive()}
+                data-testid={`job-mark-active-${job.id}`}
+                className="mt-2 min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-amber-400"
+              >
+                Mark active
+              </button>
+            )}
+          </section>
+          <div
+            role="tablist"
+            aria-label="Job details"
+            className="sticky top-0 z-10 flex gap-1 overflow-x-auto rounded-xl border border-border bg-background/95 p-1 shadow-sm backdrop-blur"
+          >
+            {workspaceTabs.map((workspaceTab, index) => {
+              const Icon = workspaceTabIcons[workspaceTab.id];
+              const selected = activeWorkspaceTab === workspaceTab.id;
+              return (
+                <button
+                  key={workspaceTab.id}
+                  ref={element => { workspaceTabButtonRefs.current[index] = element; }}
+                  id={`job-workspace-tab-${workspaceTab.id}-${job.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={`job-workspace-panel-${job.id}`}
+                  tabIndex={selected ? 0 : -1}
+                  data-testid={`job-workspace-tab-${workspaceTab.id}-${job.id}`}
+                  onClick={() => setActiveWorkspaceTab(workspaceTab.id)}
+                  onKeyDown={event => {
+                    if (event.key === "ArrowRight") {
+                      event.preventDefault();
+                      focusWorkspaceTab(index + 1);
+                    } else if (event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      focusWorkspaceTab(index - 1);
+                    } else if (event.key === "Home") {
+                      event.preventDefault();
+                      focusWorkspaceTab(0);
+                    } else if (event.key === "End") {
+                      event.preventDefault();
+                      focusWorkspaceTab(workspaceTabs.length - 1);
+                    }
+                  }}
+                  className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                    selected ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {workspaceTab.label}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            id={`job-workspace-panel-${job.id}`}
+            role="tabpanel"
+            aria-labelledby={`job-workspace-tab-${activeWorkspaceTab}-${job.id}`}
+            tabIndex={0}
+            data-testid={`job-workspace-panel-${activeWorkspaceTab}-${job.id}`}
+            className="outline-none"
+          >
+            {renderWorkspaceTab(activeWorkspaceTab)}
+          </div>
         </div>
       );
     }
 
     if (tab === "overview") {
-      const location = job.locationName
-        || job.address
-        || [job.city, job.state].filter(Boolean).join(", ")
-        || "Location not recorded";
-      const statusValue = String(job.status);
-      const statusLabel = statusValue === "closed"
-        ? "Closed"
-        : isCompleted
-          ? "Completed"
-          : statusValue === "active" || statusValue === "in_progress"
-            ? "Active"
-            : "Not started";
-      const statusClass = statusValue === "closed" || isCompleted
-        ? "bg-slate-100 text-slate-700"
-        : statusValue === "active" || statusValue === "in_progress"
-          ? "bg-emerald-100 text-emerald-700"
-          : "bg-blue-100 text-blue-700";
-      const scopeParts = [
-        job.jobType,
-        jobWorkflow === "mh_production" ? (job as unknown as Record<string, unknown>).homeModel : null,
-        job.businessLine === "asphalt_sealing" && job.sqFt != null ? `${job.sqFt.toLocaleString()} sq ft` : null,
-        job.businessLine === "asphalt_sealing" && job.coats != null ? `${job.coats} coat${job.coats === 1 ? "" : "s"}` : null,
-      ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
       const assignedCrew = job.subcontractorNames?.filter(Boolean) ?? [];
-      const checklistPercent = checklistSummary?.overallPercent ?? null;
       const contractValue = displayProfit?.grossInvoiced ?? null;
       const laborValue = displayProfit?.subLaborCost ?? null;
       const profitDisplayState = getJobProfitDisplayState({
@@ -6699,7 +6781,7 @@ function JobCard({
             ? `${productionComponents.filter(component => component.status === "completed").length}/${productionComponents.length} complete`
             : "Review the production plan",
           icon: <Layers className="h-4 w-4" />,
-          onClick: () => setPhasesPanelOpen(true),
+          onClick: () => setActiveWorkspaceTab("work"),
           visible: jobWorkflow === "mh_production",
         },
         {
@@ -6710,10 +6792,10 @@ function JobCard({
           visible: true,
         },
         {
-          label: "Workers and subcontractors",
+          label: "Crew & Subcontractors",
           description: assignedCrew.length > 0 ? assignedCrew.join(", ") : "Review assigned crew",
           icon: <HardHat className="h-4 w-4" />,
-          onClick: () => { setFinancialsInitialTab("hours"); setFinancialsPanelOpen(true); },
+          onClick: () => setActiveWorkspaceTab("people"),
           visible: true,
         },
         {
@@ -6739,141 +6821,54 @@ function JobCard({
           onClick: () => setDailyLogOpen(true),
           visible: true,
         },
-        {
-          label: "Other job details",
-          description: "Open the full job details",
-          icon: <Briefcase className="h-4 w-4" />,
-          onClick: () => setMfhPanelOpen(true),
-          visible: jobWorkflow === "mh_production",
-        },
       ].filter(section => section.visible);
       return (
-        <div className="space-y-4 sm:space-y-5" data-testid={`job-workspace-overview-${job.id}`}>
-          <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5">
-            <div className="flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${statusClass}`}>{statusLabel}</span>
-                    <span
-                      className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground"
-                      data-testid={`job-business-${job.id}`}
-                    >
-                      {businessLabel}
-                    </span>
-                  </div>
-                  <h2 className="mt-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">At a glance</h2>
-                </div>
-                {canEdit("jobs") && (
-                  <button
-                    type="button"
-                    onClick={() => onEdit(job)}
-                    className="min-h-11 shrink-0 rounded-xl border border-border px-3 text-xs font-bold text-foreground hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  >
-                    Edit job
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid={`job-workspace-overview-${job.id}`}>
+          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job progress</p>
+                <h3 className="mt-1 text-base font-bold text-foreground">Work and checklist</h3>
+              </div>
+              <div className="flex gap-2">
+                {productionComponents.length > 0 && (
+                  <button type="button" onClick={() => setActiveWorkspaceTab("work")} className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50">
+                    View work
                   </button>
                 )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl bg-muted/35 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{job.contractExternalOrderNumber ? "Payer" : "Client / builder"}</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{job.clientName ?? "Not assigned"}</p>
-                </div>
-                {job.contractExternalOrderNumber && (
-                  <>
-                    <div className="rounded-xl bg-muted/35 p-3" data-testid={`job-homeowner-${job.id}`}>
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Homeowner / site contact</p>
-                      <p className="mt-1 text-sm font-bold text-foreground">{job.contractHomeownerName ?? "Not linked"}</p>
-                    </div>
-                    <div className="rounded-xl bg-muted/35 p-3">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">External work order</p>
-                      <p className="mt-1 text-sm font-bold text-foreground">{job.contractExternalOrderNumber}</p>
-                      {job.contractProgramName && <p className="mt-0.5 text-xs text-muted-foreground">{job.contractProgramName}</p>}
-                    </div>
-                  </>
-                )}
-                <div className="rounded-xl bg-muted/35 p-3" data-testid={`job-property-${job.id}`}>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{job.contractExternalOrderNumber ? "Job-site property" : "Customer property"}</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{propertyDisplay.label}</p>
-                  {job.propertyLabel && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {propertyDisplay.address ?? "Address not recorded"}
-                    </p>
-                  )}
-                </div>
-                <div className="rounded-xl bg-muted/35 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job address</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">{location || job.address || "Not recorded"}</p>
-                  {businessMiles != null && <p className="mt-0.5 text-xs text-muted-foreground">{businessMiles} mi from shop</p>}
-                </div>
-                <div className="rounded-xl bg-muted/35 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job dates</p>
-                  <p className="mt-1 text-sm font-bold text-foreground">
-                    {job.startDate ? `${formatDate(job.startDate)}${job.endDate ? ` – ${formatDate(job.endDate)}` : ""}` : "Dates not set"}
-                  </p>
-                </div>
+                <button type="button" onClick={() => setChecklistPanelOpen(true)} className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50">
+                  Checklist
+                </button>
               </div>
             </div>
-          </section>
-
-          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Scope of work</p>
-                <h3 className="mt-1 text-base font-bold text-foreground">
-                  {job.title}
-                </h3>
-              </div>
-              {scopeParts.length > 0 && <span className="text-right text-xs font-semibold capitalize text-muted-foreground">{scopeParts.join(" · ")}</span>}
-            </div>
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-foreground/85">
-              {job.description?.trim() || "No scope description has been added yet."}
-            </p>
-            {jobWorkflow === "mh_production" && productionComponents.length > 0 && (
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Production progress</p>
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => setPhasesPanelOpen(true)} className="min-h-9 rounded-lg px-2 text-xs font-bold text-amber-800 hover:bg-amber-100">Details</button>
-                  </div>
+            {productionComponents.length > 0 && (
+              <div className="mt-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-foreground">Production components</span>
+                  <span className="text-muted-foreground">
+                    {productionComponents.filter(component => component.status === "completed").length}/{productionComponents.length} complete
+                  </span>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100">
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-amber-500 transition-all"
                     style={{ width: `${Math.round((productionComponents.filter(component => component.status === "completed").length / productionComponents.length) * 100)}%` }}
                   />
                 </div>
-                <p className="mt-2 text-xs text-amber-900">
-                  {productionComponents.filter(component => component.status === "completed").length} of {productionComponents.length} components complete
-                </p>
               </div>
             )}
-          </section>
-
-          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job progress</p>
-                <h3 className="mt-1 text-base font-bold text-foreground">
-                  {checklistSummary ? `${checklistSummary.overallPercent}% complete` : "No checklist progress yet"}
-                </h3>
-              </div>
-              <button type="button" onClick={() => setChecklistPanelOpen(true)} className="min-h-11 rounded-xl border border-border px-3 text-xs font-bold text-foreground hover:bg-muted/50">
-                Open checklist
-              </button>
-            </div>
             {checklistSummary ? (
               <>
-                <div className="mt-4 h-3 overflow-hidden rounded-full bg-muted">
-                  <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${checklistSummary.overallPercent}%` }} />
+                <div className={`${productionComponents.length > 0 ? "mt-4" : "mt-3"} flex items-center justify-between gap-2 text-xs`}>
+                  <span className="font-semibold text-foreground">Checklist</span>
+                  <span className="text-muted-foreground">{checklistSummary.completedItems} of {checklistSummary.totalItems} items · {checklistSummary.overallPercent}%</span>
                 </div>
-                <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{checklistSummary.completedItems} of {checklistSummary.totalItems} items complete</span>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${checklistSummary.overallPercent}%` }} />
                 </div>
               </>
             ) : (
-              <p className="mt-3 text-sm text-muted-foreground">Add a checklist to track the work through completion.</p>
+              <p className="mt-3 text-xs text-muted-foreground">No checklist progress recorded.</p>
             )}
           </section>
 
@@ -6922,15 +6917,50 @@ function JobCard({
                 onAction={handleInvoiceStatusAction}
               />
             </div>
+            {invoiceSummaryStatus === "ready" && currentInvoiceSummary?.status === "draft" && canEdit("invoices") && onAcceptInvoice && (
+              <button
+                type="button"
+                onClick={() => onAcceptInvoice(job, currentInvoiceSummary)}
+                data-testid={`job-accept-invoice-${job.id}`}
+                className="mt-2 min-h-10 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Accept invoice
+              </button>
+            )}
+            {paymentSummaryStatus === "ready" && paymentSummary?.ownerPay.supported && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 px-3 py-2.5">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">Owner pay</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {formatCurrency(paymentSummary.ownerPay.earned)} earned · {formatCurrency(paymentSummary.ownerPay.paid)} paid
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setFinancialsInitialTab("breakdown"); setFinancialsPanelOpen(true); }}
+                  data-testid={`job-owner-pay-details-${job.id}`}
+                  className="min-h-10 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
+                >
+                  View
+                </button>
+              </div>
+            )}
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+          <section className="rounded-2xl border border-border bg-card p-4 sm:p-5 lg:col-span-2">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Notes and issues</p>
                 <h3 className="mt-1 text-base font-bold text-foreground">{job.notes ? "Important job notes" : "No important notes"}</h3>
               </div>
-              {hasSubExpenses && !localSubPaid && <span className="rounded-full bg-orange-100 px-2.5 py-1 text-[10px] font-bold text-orange-700">Sub pay outstanding</span>}
+              <button
+                type="button"
+                onClick={() => onEdit(job)}
+                data-testid={`job-edit-notes-${job.id}`}
+                className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
+              >
+                Edit notes
+              </button>
             </div>
             <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-foreground/85">
               {job.notes?.trim() || "No notes or issues have been recorded for this job."}
@@ -6942,134 +6972,396 @@ function JobCard({
             )}
           </section>
 
-          <section>
+          <section className="lg:col-span-2">
             <div className="mb-3">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">More job details</p>
-              <h3 className="mt-1 text-base font-bold text-foreground">Open a section when you need to edit or inspect it</h3>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Quick access</p>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
               {detailCards.map(section => (
                 <button
                   key={section.label}
                   type="button"
                   onClick={section.onClick}
-                  className="flex min-h-[76px] items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-colors hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  data-testid={`job-quick-access-${job.id}-${section.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                  className="flex min-h-14 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-left transition-colors hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">{section.icon}</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">{section.icon}</span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-foreground">{section.label}</span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{section.description}</span>
+                    <span className="block truncate text-xs font-semibold text-foreground">{section.label}</span>
+                    <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">{section.description}</span>
                   </span>
-                  <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+                  <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 </button>
               ))}
+            </div>
+          </section>
+
+          <section
+            id={`job-closeout-${job.id}`}
+            aria-labelledby={`job-closeout-title-${job.id}`}
+            className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:p-4 lg:col-span-2"
+            data-testid={`job-closeout-${job.id}`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Closeout</p>
+                <h3 id={`job-closeout-title-${job.id}`} className="mt-1 text-sm font-bold text-foreground">
+                  {isClosed ? "Closeout complete" : isCompleted ? "Review before closing" : "Finish the job before closing"}
+                </h3>
+              </div>
+              <div className="space-y-1 text-[11px] text-foreground">
+                <p>{checklistSummary
+                  ? `${checklistSummary.completedItems}/${checklistSummary.totalItems} checklist items complete`
+                  : "Checklist status unavailable"}</p>
+                <p>Invoice: {invoiceSummaryStatus === "loading"
+                  ? "Checking"
+                  : invoiceSummaryStatus !== "ready"
+                    ? "Unavailable"
+                    : currentInvoiceSummary?.status
+                      ? currentInvoiceSummary.status.replace(/([A-Z])/g, " $1").replace(/^./, value => value.toUpperCase())
+                      : "No invoice"}</p>
+                <p>Subcontractor pay: {subsSettlementCheckFailed
+                  ? "Could not verify"
+                  : subsSettled === true
+                    ? "Settled"
+                    : subsSettled === false
+                      ? "Needs review"
+                      : "Checking"}</p>
+              </div>
+            </div>
+            {!isClosed && isCompleted && subsSettled !== true && (
+              <p className="mt-2 text-[11px] font-medium text-amber-900">
+                Closing stays blocked until the existing invoice and subcontractor balance checks pass.
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!isClosed && isCompleted && inv?.status === "paid" && subsSettled === true && canEdit("jobs") && onArchiveJob && (
+                <button
+                  type="button"
+                  onClick={() => onArchiveJob(job)}
+                  data-testid={`job-close-action-${job.id}`}
+                  className="min-h-10 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700"
+                >
+                  Close job
+                </button>
+              )}
+              {!isClosed && isCompleted && inv?.status === "paid" && canEdit("jobs") && subsSettled !== true && (
+                <p className="self-center text-[11px] text-amber-800" role="status">
+                  {subsSettlementCheckFailed
+                    ? "Cannot verify subcontractor balances. Try again before closing."
+                    : subsSettled === false
+                      ? "Close blocked: subcontractor pay remains or an amount needs review."
+                      : "Checking subcontractor balances before close…"}
+                </p>
+              )}
+              {!isClosed && !isCompleted && canEdit("jobs") && (
+                <button
+                  type="button"
+                  onClick={() => onMarkCompleted(job)}
+                  data-testid={`job-finish-action-${job.id}`}
+                  className="min-h-10 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Finish job
+                </button>
+              )}
             </div>
           </section>
         </div>
       );
     }
 
-    function openWorkspaceSection(sectionId: string) {
-      switch (sectionId) {
-        case "details":
-          onEdit(job);
-          break;
-        case "work":
-          setChecklistPanelOpen(true);
-          break;
-        case "subcontractors":
-          setFinancialsInitialTab("hours");
-          setFinancialsPanelOpen(true);
-          break;
-        case "materials":
-          setMaterialsPanelOpen(true);
-          break;
-        case "financials":
-          setFinancialsInitialTab("breakdown");
-          setFinancialsPanelOpen(true);
-          break;
-        case "photos":
-          setDailyLogOpen(true);
-          break;
-        case "closeout":
-          document.getElementById(`job-closeout-${job.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-          break;
-      }
-    }
-
-    return (
-      <div className="space-y-5" data-testid={`job-workspace-job-${job.id}`}>
-        <section className="rounded-2xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+    if (tab === "financials") {
+      return (
+        <div className="space-y-3" data-testid={`job-workspace-financials-${job.id}`}>
+          <section className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Job status</p>
-                <h3 className="mt-1 text-xl font-bold text-foreground">
-                  {isClosed ? "Closed" : isCompleted ? "Completed" : job.status === "in_progress" ? "Active" : "Not started"}
-                </h3>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job financials</p>
+                <h3 className="mt-1 text-sm font-bold text-foreground">Revenue, costs, and profit</h3>
               </div>
-              {!isClosed && !isCompleted && job.status !== "in_progress" && canEdit("jobs") && (
+              <button
+                type="button"
+                onClick={() => { setFinancialsInitialTab("breakdown"); setFinancialsPanelOpen(true); }}
+                data-testid={`job-financial-details-${job.id}`}
+                className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
+              >
+                View details
+              </button>
+            </div>
+            {displayProfitLoading ? (
+              <p className="mt-3 text-xs text-muted-foreground">Loading current financials…</p>
+            ) : displayProfitError || !displayProfit ? (
+              <button
+                type="button"
+                onClick={() => void refreshDisplayProfit()}
+                className="mt-3 min-h-10 w-full rounded-lg border border-amber-200 bg-amber-50 px-3 text-left text-xs font-medium text-amber-900"
+              >
+                Current financial values are unavailable. Tap to retry.
+              </button>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  ["Revenue", displayProfit.grossInvoiced],
+                  ["Expenses", displayProfit.jobExpenses],
+                  ["Labor", displayProfit.subLaborCost],
+                  ["Profit", displayProfit.netProfit],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+                    <p className={`mt-1 text-sm font-bold tabular-nums ${label === "Profit" && Number(value) < 0 ? "text-red-700" : "text-foreground"}`}>
+                      {formatCurrency(Number(value))}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-3 border-t border-border/70 pt-3">
+              <JobPaymentSummary
+                summary={paymentSummary}
+                status={paymentSummaryStatus}
+                onAction={openPaymentIssue}
+                includeInvoice={false}
+              />
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {canEdit("expenses") && (
                 <button
                   type="button"
-                  onClick={() => void markJobActive()}
-                  className="min-h-11 rounded-xl bg-blue-600 px-4 text-xs font-bold text-white shadow-sm transition-colors hover:bg-blue-700"
+                  onClick={() => setJobExpenseOpen(true)}
+                  data-testid={`job-allocate-expense-${job.id}`}
+                  className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
                 >
-                  MARK ACTIVE
+                  Allocate expense
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { setFinancialsInitialTab("hours"); setFinancialsPanelOpen(true); }}
+                data-testid={`job-worker-pay-details-${job.id}`}
+                className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
+              >
+                Worker and subcontractor pay
+              </button>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <JobInvoiceStatusAction
+                jobId={job.id}
+                summary={currentInvoiceSummary}
+                loadStatus={invoiceSummaryStatus}
+                canEditInvoice={canEdit("invoices")}
+                onAction={handleInvoiceStatusAction}
+              />
+            </div>
+            {invoiceSummaryStatus === "ready" && currentInvoiceSummary?.status === "draft" && canEdit("invoices") && onAcceptInvoice && (
+              <button
+                type="button"
+                onClick={() => onAcceptInvoice(job, currentInvoiceSummary)}
+                data-testid={`job-accept-invoice-${job.id}`}
+                className="mt-3 min-h-10 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Accept invoice
+              </button>
+            )}
+            {currentInvoiceSummary && onSendPaymentLink && currentInvoiceSummary.status !== "paid" && currentInvoiceSummary.status !== "cancelled" && (
+              <button
+                type="button"
+                onClick={() => onSendPaymentLink(
+                  currentInvoiceSummary.id,
+                  currentInvoiceSummary.invoiceNumber ?? "",
+                  currentInvoiceSummary.total ?? 0,
+                  job.id,
+                )}
+                disabled={generatingLinkId === currentInvoiceSummary.id}
+                data-testid={`job-send-payment-link-${job.id}`}
+                className="mt-3 min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50 disabled:opacity-50"
+              >
+                {generatingLinkId === currentInvoiceSummary.id ? "Preparing payment link…" : "Send payment link"}
+              </button>
+            )}
+            {jobWorkflow === "mh_production" && onApplyProductionPricing && canEdit("invoices") && invoiceSummaryStatus === "ready" && (!currentInvoiceSummary || currentInvoiceSummary.status === "draft") && (
+              <button
+                type="button"
+                onClick={onApplyProductionPricing}
+                data-testid={`job-production-pricing-${job.id}`}
+                className="mt-3 min-h-10 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                {currentInvoiceSummary?.status === "draft" ? "Re-apply production pricing" : "Apply production pricing"}
+              </button>
+            )}
+          </section>
+        </div>
+      );
+    }
+
+    if (tab === "people") {
+      const crew = job.subcontractorNames?.filter(Boolean) ?? [];
+      const workerOwed = paymentSummaryStatus === "ready" ? paymentSummary?.workers.totalOwed : null;
+      const subcontractorOwed = paymentSummaryStatus === "ready" ? paymentSummary?.subcontractors.totalOwed : null;
+      return (
+        <div className="space-y-3" data-testid={`job-workspace-people-${job.id}`}>
+          <section className="rounded-xl border border-border bg-card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Assigned crew</p>
+                <h3 className="mt-1 text-sm font-bold text-foreground">{crew.length ? `${crew.length} subcontractor${crew.length === 1 ? "" : "s"}` : "No subcontractors assigned"}</h3>
+              </div>
+              {canEdit("jobs") && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(job)}
+                  data-testid={`job-edit-crew-${job.id}`}
+                  className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
+                >
+                  Edit crew
                 </button>
               )}
             </div>
-        </section>
-
-        <JobPaymentSummary
-          summary={paymentSummary}
-          status={paymentSummaryStatus}
-          onAction={openPaymentIssue}
-        />
-
-        <section aria-labelledby={`job-sections-title-${job.id}`} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-          <div className="mb-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Job sections</p>
-            <h3 id={`job-sections-title-${job.id}`} className="mt-1 text-base font-bold text-foreground">Go straight to what you need</h3>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {getJobWorkspaceSections().map(section => (
-              <details
-                key={section.id}
-                className="group rounded-xl border border-border/80 bg-background p-3 open:border-amber-300 open:bg-amber-50/30"
+            {crew.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {crew.map(name => (
+                  <span key={name} className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-foreground">{name}</span>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">People and pay</p>
+                <h3 className="mt-1 text-sm font-bold text-foreground">Worker and subcontractor balances</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setFinancialsInitialTab("hours"); setFinancialsPanelOpen(true); }}
+                data-testid={`job-manage-people-pay-${job.id}`}
+                className="min-h-10 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted/50"
               >
-                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-foreground">{section.label}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{section.description}</span>
-                  </span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-                </summary>
-                <button
-                  type="button"
-                  onClick={() => openWorkspaceSection(section.id)}
-                  data-testid={`job-section-${section.id}-${job.id}`}
-                  className={`mt-3 min-h-10 w-full rounded-lg px-3 text-xs font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 ${
-                    section.id === "subcontractors"
-                      ? "bg-amber-500 text-white hover:bg-amber-600"
-                      : "border border-border text-foreground hover:bg-muted/50"
-                  }`}
-                >
-                  {section.id === "subcontractors"
-                    ? "Manage & pay"
-                    : section.id === "details"
-                      ? "Edit job details"
-                      : section.id === "work"
-                        ? "Open checklist and work"
-                        : section.id === "materials"
-                          ? "Open materials"
-                          : section.id === "financials"
-                            ? "Open financial details"
-                            : section.id === "photos"
-                              ? "Open photos and documents"
-                              : "Review closeout"}
-                </button>
-              </details>
-            ))}
+                Manage pay
+              </button>
+            </div>
+            {paymentSummaryStatus === "loading" ? (
+              <p className="mt-3 text-xs text-muted-foreground">Loading payment details…</p>
+            ) : paymentSummaryStatus === "error" || !paymentSummary ? (
+              <p className="mt-3 text-xs text-muted-foreground">Payment details are unavailable.</p>
+            ) : (
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Workers owed</p>
+                  <p className="mt-1 text-sm font-bold">{workerOwed == null ? "Unavailable" : formatCurrency(workerOwed)}</p>
+                </div>
+                <div className="rounded-lg bg-muted/30 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Subcontractors owed</p>
+                  <p className="mt-1 text-sm font-bold">{subcontractorOwed == null ? "Unavailable" : formatCurrency(subcontractorOwed)}</p>
+                </div>
+              </div>
+            )}
+            {paymentSummaryStatus === "ready" && paymentSummary && (
+              <div className="mt-3 max-h-72 space-y-3 overflow-y-auto border-t border-border/70 pt-3">
+                {paymentSummary.workers.details && paymentSummary.workers.details.length > 0 && (
+                  <div>
+                    <h4 className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Workers</h4>
+                    {paymentSummary.workers.details.map(worker => (
+                      <div key={`worker-${worker.id}`} className="mt-1 flex items-center justify-between gap-3 rounded-lg bg-muted/20 px-3 py-2 text-xs">
+                        <span className="min-w-0 truncate font-medium text-foreground">{worker.name}</span>
+                        <span className="shrink-0 text-right text-muted-foreground">
+                          {worker.amountOwed == null ? "Unavailable" : `${formatCurrency(worker.amountOwed)} owed`}
+                          <span className="block text-[10px]">{formatCurrency(worker.amountPaid)} paid</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {paymentSummary.subcontractors.details && paymentSummary.subcontractors.details.length > 0 && (
+                  <div>
+                    <h4 className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Subcontractors</h4>
+                    {paymentSummary.subcontractors.details.map(subcontractor => (
+                      <div key={`subcontractor-${subcontractor.id}`} className="mt-1 flex items-center justify-between gap-3 rounded-lg bg-muted/20 px-3 py-2 text-xs">
+                        <span className="min-w-0 truncate font-medium text-foreground">{subcontractor.name}</span>
+                        <span className="shrink-0 text-right text-muted-foreground">
+                          {subcontractor.amountOwed == null ? "Unavailable" : `${formatCurrency(subcontractor.amountOwed)} owed`}
+                          <span className="block text-[10px]">{formatCurrency(subcontractor.amountPaid)} paid</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {jobWorkflow === "mh_production" || jobWorkflow === "mh_service" || (job as unknown as Record<string, unknown>).mfhModelId != null ? (
+              <div className="mt-3 border-t border-border/70 pt-3">
+                <LaborSummaryPanel jobId={job.id} compact />
+              </div>
+            ) : null}
+          </section>
+        </div>
+      );
+    }
+
+    if (tab === "files") {
+      return (
+        <div className="space-y-3" data-testid={`job-workspace-files-${job.id}`}>
+          <section className="grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setDailyLogOpen(true)}
+              data-testid={`job-open-files-${job.id}`}
+              className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            >
+              <ImageIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Photos & documents</span>
+                <span className="block text-xs text-muted-foreground">Daily logs, job photos, and files</span>
+              </span>
+              <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setTripsPanelOpen(true)}
+              data-testid={`job-open-trips-${job.id}`}
+              className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left hover:border-amber-300 hover:bg-amber-50/40 focus:outline-none focus:ring-2 focus:ring-amber-400"
+            >
+              <Truck className="h-5 w-5 shrink-0 text-muted-foreground" />
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Business trips</span>
+                <span className="block text-xs text-muted-foreground">Mileage and travel receipts</span>
+              </span>
+              <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>
+          </section>
+        </div>
+      );
+    }
+
+    const scopeParts = [
+      job.jobType,
+      jobWorkflow === "mh_production" ? (job as unknown as Record<string, unknown>).homeModel : null,
+      job.businessLine === "asphalt_sealing" && job.sqFt != null ? `${job.sqFt.toLocaleString()} sq ft` : null,
+      job.businessLine === "asphalt_sealing" && job.coats != null ? `${job.coats} coat${job.coats === 1 ? "" : "s"}` : null,
+    ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+
+    return (
+      <div className="space-y-5" data-testid={`job-workspace-job-${job.id}`}>
+        <section className="rounded-xl border border-border bg-card p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Scope of work</p>
+              <h3 className="mt-1 text-sm font-bold text-foreground">{job.title}</h3>
+            </div>
+            {scopeParts.length > 0 && <span className="text-right text-xs font-semibold capitalize text-muted-foreground">{scopeParts.join(" · ")}</span>}
           </div>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground/85">
+            {job.description?.trim() || "No scope description has been added yet."}
+          </p>
+          {job.contractExternalOrderNumber && (
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+              <span>Homeowner: {job.contractHomeownerName ?? "Not linked"}</span>
+              <span>Work order: {job.contractExternalOrderNumber}</span>
+              {job.contractProgramName && <span>{job.contractProgramName}</span>}
+            </div>
+          )}
         </section>
 
         {jobWorkflow === "mh_service" && (
@@ -7120,6 +7412,7 @@ function JobCard({
           </section>
         )}
 
+        {jobWorkflow === "mh_production" && (
         <section className="rounded-2xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -7257,65 +7550,89 @@ function JobCard({
             </div>
           )}
         </section>
+        )}
 
-        <section id={`job-closeout-${job.id}`} aria-labelledby={`job-closeout-title-${job.id}`} className="scroll-mt-4 rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Closeout</p>
-              <h3 id={`job-closeout-title-${job.id}`} className="mt-1 text-base font-bold text-foreground">
-                {isClosed ? "This job is closed" : isCompleted ? "Review before closing" : "Finish the job before closing"}
-              </h3>
-            </div>
-            <div className="space-y-1 text-xs text-foreground">
-              <p>{checklistSummary
-                ? `${checklistSummary.completedItems} of ${checklistSummary.totalItems} checklist items complete`
-                : "Checklist status is not available"}</p>
-              <p>Invoice: {invoiceSummaryStatus === "loading"
-                ? "Checking status"
-                : invoiceSummaryStatus !== "ready"
-                  ? "Status unavailable"
-                  : currentInvoiceSummary?.status
-                    ? currentInvoiceSummary.status.replace(/([A-Z])/g, " $1").replace(/^./, value => value.toUpperCase())
-                    : "No invoice found"}</p>
-              <p>Subcontractor pay: {subsSettlementCheckFailed
-                ? "Could not verify balances"
-                : subsSettled === true
-                  ? "Settled"
-                  : subsSettled === false
-                    ? "Unpaid or unknown balances need review"
-                    : "Checking balances"}</p>
-            </div>
+        <section className="rounded-xl border border-border bg-card p-4">
+          <div className="mb-3">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Work tools</p>
+            <h3 className="mt-1 text-sm font-bold text-foreground">Open the task you need</h3>
           </div>
-          {!isClosed && isCompleted && subsSettled !== true && (
-            <p className="mt-3 text-xs font-medium text-amber-900">
-              Closing stays blocked until the existing invoice and subcontractor balance checks pass.
-            </p>
-          )}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => setChecklistPanelOpen(true)}
+              data-testid={`job-work-checklist-${job.id}`}
+              className="min-h-12 rounded-lg border border-border px-3 text-left text-xs font-semibold text-foreground hover:bg-muted/40"
+            >
+              Checklist
+              {checklistSummary && <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">{checklistSummary.completedItems}/{checklistSummary.totalItems} complete</span>}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMaterialsPanelOpen(true)}
+              data-testid={`job-work-materials-${job.id}`}
+              className="min-h-12 rounded-lg border border-border px-3 text-left text-xs font-semibold text-foreground hover:bg-muted/40"
+            >
+              Materials
+              <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">{materialListCount} lists</span>
+            </button>
+            {jobWorkflow === "general_contracting" && (
+              <button
+                type="button"
+                onClick={() => setEstimatesPanelOpen(true)}
+                data-testid={`job-work-estimates-${job.id}`}
+                className="min-h-12 rounded-lg border border-border px-3 text-left text-xs font-semibold text-foreground hover:bg-muted/40"
+              >
+                Estimates
+                <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">View or build</span>
+              </button>
+            )}
+            {jobWorkflow === "general_contracting" && onSmartEstimate && canEdit("estimates") && (
+              <button
+                type="button"
+                onClick={() => showSmartEstimate ? onSmartEstimate(job) : setShowSmartEstimate(true)}
+                data-testid={`job-work-smart-estimate-${job.id}`}
+                className="min-h-12 rounded-lg border border-amber-200 bg-amber-50/60 px-3 text-left text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                Smart estimate
+                <span className="mt-0.5 block text-[10px] font-normal text-amber-800">Build with saved rates</span>
+              </button>
+            )}
+            {jobWorkflow === "general_contracting" && !checklistSummary && (
+              <button
+                type="button"
+                onClick={() => setPhasesPanelOpen(true)}
+                data-testid={`job-work-phases-${job.id}`}
+                className="min-h-12 rounded-lg border border-border px-3 text-left text-xs font-semibold text-foreground hover:bg-muted/40"
+              >
+                Phases
+                <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">{Array.isArray(job.phases) ? `${(job.phases as Phase[]).filter(phase => phase.completed).length}/${job.phases.length} complete` : "Review work stages"}</span>
+              </button>
+            )}
+            {(jobWorkflow === "mh_production" || jobWorkflow === "mh_service" || (!jobWorkflow && job.businessLine !== "general_contracting" && job.businessLine !== "asphalt_sealing")) && (
+              <button
+                type="button"
+                onClick={() => setMfhPanelOpen(true)}
+                data-testid={`job-work-home-details-${job.id}`}
+                className="min-h-12 rounded-lg border border-border px-3 text-left text-xs font-semibold text-foreground hover:bg-muted/40"
+              >
+                Manufactured home
+                <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">Model and pricing details</span>
+              </button>
+            )}
+            {jobWorkflow === "mh_production" && onApplyProductionPricing && canEdit("invoices") && invoiceSummaryStatus === "ready" && (!currentInvoiceSummary || currentInvoiceSummary.status === "draft") && (
+              <button
+                type="button"
+                onClick={onApplyProductionPricing}
+                data-testid={`job-work-production-pricing-${job.id}`}
+                className="min-h-12 rounded-lg border border-amber-200 bg-amber-50/60 px-3 text-left text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                Production pricing
+                <span className="mt-0.5 block text-[10px] font-normal text-amber-800">Update invoice from checked work</span>
+              </button>
+            )}
+          </div>
         </section>
-
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setFinancialsPanelOpen(true)} className="min-h-11 rounded-xl border border-border px-4 text-xs font-bold text-foreground hover:bg-muted/50">Open financial details</button>
-          {invoiceSummaryStatus === "ready" && currentInvoiceSummary && onGoToInvoices && <button type="button" onClick={onGoToInvoices} className="min-h-11 rounded-xl border border-border px-4 text-xs font-bold text-foreground hover:bg-muted/50">View invoice</button>}
-          {!isClosed && isCompleted && inv?.status === "paid" && subsSettled === true && canEdit("jobs") && onArchiveJob && (
-            <button type="button" onClick={() => onArchiveJob(job)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-700 hover:bg-slate-100">
-              <Archive className="h-4 w-4" /> Close Job
-            </button>
-          )}
-          {!isClosed && isCompleted && inv?.status === "paid" && canEdit("jobs") && subsSettled !== true && (
-            <p className="text-xs text-amber-800" role="status">
-              {subsSettlementCheckFailed
-                ? "Cannot verify subcontractor balances. Try again before closing."
-                : subsSettled === false
-                  ? "Close blocked: subcontractor pay remains or an amount needs review."
-                  : "Checking subcontractor balances before close…"}
-            </p>
-          )}
-          {!isClosed && !isCompleted && canEdit("jobs") && (
-            <button type="button" onClick={() => onMarkCompleted(job)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white hover:bg-emerald-700">
-              <CheckCircle className="h-4 w-4" /> FINISH JOB
-            </button>
-          )}
-        </div>
       </div>
     );
   }
@@ -8279,11 +8596,13 @@ function JobWorkspaceShell({
   job,
   onClose,
   onEdit,
+  onDelete,
   children,
 }: {
   job: Job;
   onClose: () => void;
   onEdit: () => void;
+  onDelete?: () => void;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -8306,6 +8625,12 @@ function JobWorkspaceShell({
       : String(job.status) === "active" || String(job.status) === "in_progress"
         ? "Active"
         : "Not started";
+  const propertyDisplay = getJobPropertyDisplay(job);
+  const subtitle = Array.from(new Set([
+    job.clientName,
+    propertyDisplay.label !== "No property linked" ? propertyDisplay.label : null,
+    job.jobType,
+  ].filter((value): value is string => Boolean(value))));
 
   return createPortal(
     <div className="fixed inset-0 z-[60]">
@@ -8325,13 +8650,37 @@ function JobWorkspaceShell({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id={`job-workspace-title-${job.id}`} className="truncate text-lg font-bold text-foreground sm:text-xl">{job.title}</h2>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{status}</span>
+                <span
+                  className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground"
+                  data-testid={`job-workspace-status-${job.id}`}
+                >
+                  {status}
+                </span>
               </div>
               <p className="mt-1 truncate text-xs text-muted-foreground">
-                {[job.clientName, job.locationName || job.city].filter(Boolean).join(" · ") || "Job details"}
+                {subtitle.join(" · ") || job.locationName || job.city || "Job details"}
               </p>
             </div>
             <button type="button" onClick={onEdit} className="min-h-11 rounded-xl border border-border px-3 text-xs font-bold text-foreground hover:bg-muted/50">Edit job</button>
+            {onDelete && (
+              <details className="relative">
+                <summary
+                  aria-label="More job actions"
+                  className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-muted/50 focus:outline-none focus:ring-2 focus:ring-amber-400 [&::-webkit-details-marker]:hidden"
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </summary>
+                <div className="absolute right-0 top-12 z-20 min-w-36 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={onDelete}
+                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    Delete job
+                  </button>
+                </div>
+              </details>
+            )}
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-4 py-5 sm:px-6 sm:py-6">
@@ -11636,6 +11985,7 @@ export default function Jobs() {
           job={selectedWorkspaceJob}
           onClose={closeJobWorkspace}
           onEdit={() => void openEditJob(selectedWorkspaceJob)}
+          onDelete={canEdit("jobs") ? () => void openDeleteTarget(selectedWorkspaceJob) : undefined}
         >
           {renderWorkspaceJob(selectedWorkspaceJob)}
         </JobWorkspaceShell>

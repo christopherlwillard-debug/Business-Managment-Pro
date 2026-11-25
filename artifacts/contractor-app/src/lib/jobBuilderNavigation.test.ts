@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  getJobWorkspaceSections,
+  getJobWorkspaceTabs,
   isJobCreationStepVisible,
 } from "./jobBuilderNavigation";
 
@@ -12,15 +12,13 @@ describe("job builder navigation", () => {
     expect(isJobCreationStepVisible(false, "customer", "details")).toBe(true);
   });
 
-  it("groups retained workspace areas without a scheduling section", () => {
-    expect(getJobWorkspaceSections().map(section => section.id)).toEqual([
-      "details",
+  it("organizes the workspace into the five primary tabs", () => {
+    expect(getJobWorkspaceTabs().map(tab => tab.id)).toEqual([
+      "overview",
       "work",
-      "subcontractors",
-      "materials",
       "financials",
-      "photos",
-      "closeout",
+      "people",
+      "files",
     ]);
   });
 });

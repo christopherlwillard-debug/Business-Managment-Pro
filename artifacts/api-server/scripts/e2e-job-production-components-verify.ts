@@ -226,6 +226,7 @@ async function main() {
       { timeout: 30_000 },
     );
     await page.click(`[data-testid="job-card-open-${fixture.jobId}"]`);
+    await page.click(`[data-testid="job-workspace-tab-work-${fixture.jobId}"]`);
     await page.waitForSelector(statusSelector, { timeout: 30_000 });
 
     const currentStatus = await page.$eval(

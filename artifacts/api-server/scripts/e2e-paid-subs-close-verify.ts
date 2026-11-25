@@ -196,22 +196,22 @@ async function main() {
       await page.click(`[data-testid="job-card-open-${fixture.jobId}"]`);
       const workspace = `[data-testid="job-workspace-${fixture.jobId}"]`;
       await page.waitForSelector(workspace, { timeout: 30_000 });
-      await page.click(`${workspace} [role="tab"]:first-child`);
-      await page.waitForSelector(`[data-testid="job-workspace-job-${fixture.jobId}"]`, { timeout: 30_000 });
-      const closeButton = `${workspace} button`;
+      await page.waitForSelector(`[data-testid="job-workspace-overview-${fixture.jobId}"]`, { timeout: 30_000 });
+      const closeButton = `[data-testid="job-close-action-${fixture.jobId}"]`;
       await page.waitForFunction((id, expected) => {
         const root = document.querySelector(`[data-testid="job-workspace-${id}"]`);
         if (!root) return false;
-        const hasClose = Array.from(root.querySelectorAll("button")).some(b => b.textContent?.trim() === "Close Job");
+        const hasClose = Boolean(root.querySelector(`[data-testid="job-close-action-${id}"]`));
         return hasClose === expected && root.textContent?.includes("Invoice");
       }, { timeout: 30_000 }, fixture.jobId, fixture.jobId === settled.jobId);
-      const hasClose = await page.$$eval(closeButton, buttons => buttons.some(b => b.textContent?.trim() === "Close Job"));
+      const hasClose = await page.$(closeButton) != null;
       check(`${fixture.title}: Close Job ${fixture.jobId === settled.jobId ? "visible" : "blocked"}`, hasClose === (fixture.jobId === settled.jobId));
 
       if (fixture.jobId === settled.jobId) {
+        await page.click(`[data-testid="job-workspace-tab-financials-${fixture.jobId}"]`);
         await page.evaluate((id) => {
           const root = document.querySelector(`[data-testid="job-workspace-${id}"]`);
-          Array.from(root?.querySelectorAll("button") ?? []).find(b => b.textContent?.trim() === "Open financial details")?.click();
+          root?.querySelector<HTMLButtonElement>(`[data-testid="job-financial-details-${id}"]`)?.click();
         }, fixture.jobId);
         await page.waitForSelector('[data-testid="job-financials-panel"]', { timeout: 30_000 });
         await page.waitForFunction((name) => {
@@ -236,13 +236,14 @@ async function main() {
 
         const invoiceBefore = await db.select().from(invoicesTable).where(eq(invoicesTable.jobId, fixture.jobId));
         const paymentsBefore = await db.select().from(subPaymentRecordsTable).where(eq(subPaymentRecordsTable.jobId, fixture.jobId));
+        await page.click(`[data-testid="job-workspace-tab-overview-${fixture.jobId}"]`);
         const closeResponsePromise = page.waitForResponse(response =>
           response.request().method() === "PUT"
           && new URL(response.url()).pathname === `/api/jobs/${fixture.jobId}`,
         { timeout: 30_000 });
         await page.evaluate((id) => {
           const root = document.querySelector(`[data-testid="job-workspace-${id}"]`);
-          const button = Array.from(root?.querySelectorAll("button") ?? []).find(b => b.textContent?.trim() === "Close Job");
+          const button = root?.querySelector<HTMLButtonElement>(`[data-testid="job-close-action-${id}"]`);
           if (!button) throw new Error("Close Job button disappeared before the click");
           button.click();
         }, fixture.jobId);
