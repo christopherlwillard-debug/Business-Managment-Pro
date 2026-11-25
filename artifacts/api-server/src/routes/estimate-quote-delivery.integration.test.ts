@@ -229,7 +229,7 @@ const attempt = (overrides: Record<string, unknown> = {}) => ({
 
 function queueInitialSend() {
   const reviewed = revision();
-  h.selectQueue.push([], [estimate], [], [business], [], [reviewed], [reviewed]);
+  h.selectQueue.push([], [], [estimate], [], [business], [], [reviewed], [reviewed]);
   h.insertQueue.push([attempt()]);
 }
 
@@ -407,8 +407,28 @@ afterEach(() => {
 });
 
 describe("mocked quote send and recovery lifecycle", () => {
+  it("keeps Work in Progress drafts out of customer quote previews", async () => {
+    h.selectQueue.push([{ ...estimate, template: "Aerial Quote Work in Progress" }]);
+
+    const response = await previewRequest().expect(409);
+
+    expect(response.body.error).toContain("Work in Progress");
+    expect(h.inserts).toHaveLength(0);
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it("keeps Work in Progress drafts out of customer quote sends", async () => {
+    h.selectQueue.push([{ template: "Aerial Quote Work in Progress" }]);
+
+    const response = await sendRequest().expect(409);
+
+    expect(response.body.error).toContain("Work in Progress");
+    expect(h.inserts).toHaveLength(0);
+    expect(h.sent).toHaveLength(0);
+  });
+
   it("prepares and archives a frozen PDF without sending email", async () => {
-    h.selectQueue.push([estimate], [estimate], [business], [], []);
+    h.selectQueue.push([estimate], [estimate], [estimate], [business], [], []);
     h.insertQueue.push([revision()]);
 
     const response = await previewRequest().expect(200);
@@ -429,7 +449,7 @@ describe("mocked quote send and recovery lifecycle", () => {
   });
 
   it("blocks a mismatched estimate before creating a revision or sending", async () => {
-    h.selectQueue.push([estimate], [estimate], [business], [], []);
+    h.selectQueue.push([estimate], [estimate], [estimate], [business], [], []);
     h.failSnapshot = true;
 
     const response = await previewRequest().expect(409);
@@ -440,7 +460,7 @@ describe("mocked quote send and recovery lifecycle", () => {
   });
 
   it("reuses an unchanged prepared revision and its PDF", async () => {
-    h.selectQueue.push([estimate], [estimate], [business], [], [revision()]);
+    h.selectQueue.push([estimate], [estimate], [estimate], [business], [], [revision()]);
 
     const response = await previewRequest().expect(200);
 
@@ -453,7 +473,7 @@ describe("mocked quote send and recovery lifecycle", () => {
 
   it("rejects sending when the estimate changed after its PDF was reviewed", async () => {
     const reviewed = revision();
-    h.selectQueue.push([], [estimate], [], [business], [], [reviewed], [reviewed]);
+    h.selectQueue.push([], [], [estimate], [], [business], [], [reviewed], [reviewed]);
     h.contentHashOverride = "changed-after-preview";
 
     const response = await sendRequest().expect(409);
@@ -473,7 +493,7 @@ describe("mocked quote send and recovery lifecycle", () => {
   });
 
   it("cleans staged objects when preview PDF storage fails", async () => {
-    h.selectQueue.push([estimate], [estimate], [business], [], []);
+    h.selectQueue.push([estimate], [estimate], [estimate], [business], [], []);
     h.failPdfUpload = true;
 
     await previewRequest().expect(409);
@@ -509,7 +529,7 @@ describe("mocked quote send and recovery lifecycle", () => {
     const originalPdf = Buffer.from("immutable-archived-pdf-bytes");
     h.storedPdf = originalPdf;
     const reviewed = revision();
-    h.selectQueue.push([], [estimate], [], [business], [], [reviewed], [reviewed]);
+    h.selectQueue.push([], [], [estimate], [], [business], [], [reviewed], [reviewed]);
     h.insertQueue.push([attempt({ id: 703 })]);
 
     await sendRequest("second-explicit-send-key-00003").expect(200);
@@ -544,7 +564,7 @@ describe("mocked quote send and recovery lifecycle", () => {
     expect(h.sent).toHaveLength(1);
     expect(h.updates.some(values => values.tokenActivatedAt instanceof Date)).toBe(true);
 
-    h.selectQueue.push([attempt({ status: "accepted" })]);
+    h.selectQueue.push([], [attempt({ status: "accepted" })]);
     await sendRequest().expect(409);
     expect(h.sent).toHaveLength(1);
   });
@@ -554,7 +574,7 @@ describe("mocked quote send and recovery lifecycle", () => {
     h.sendResults.push(new Error("connection dropped after request"));
     const response = await sendRequest().expect(202);
     expect(response.body.status).toBe("unresolved");
-    h.selectQueue.push([], [estimate], [attempt({ status: "unresolved" })]);
+    h.selectQueue.push([], [], [estimate], [attempt({ status: "unresolved" })]);
     await sendRequest("different-idempotency-key-0002").expect(409);
     expect(h.sent).toHaveLength(1);
   });
