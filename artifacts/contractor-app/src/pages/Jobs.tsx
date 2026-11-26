@@ -6709,7 +6709,7 @@ function JobCard({
           <div
             role="tablist"
             aria-label="Job details"
-            className="sticky top-0 z-10 flex gap-1 overflow-x-auto rounded-xl border border-border bg-background/95 p-1 shadow-sm backdrop-blur"
+            className="sticky top-0 z-10 grid w-full grid-cols-5 gap-0.5 rounded-xl border border-border bg-background/95 p-1 shadow-sm backdrop-blur sm:flex sm:gap-1"
           >
             {workspaceTabs.map((workspaceTab, index) => {
               const Icon = workspaceTabIcons[workspaceTab.id];
@@ -6741,12 +6741,12 @@ function JobCard({
                       focusWorkspaceTab(workspaceTabs.length - 1);
                     }
                   }}
-                  className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                  className={`inline-flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[9px] font-semibold leading-none transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400 sm:min-h-10 sm:w-auto sm:shrink-0 sm:flex-row sm:gap-2 sm:px-3 sm:text-xs ${
                     selected ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  {workspaceTab.label}
+                  <span className="whitespace-nowrap">{workspaceTab.label}</span>
                 </button>
               );
             })}
@@ -6823,7 +6823,7 @@ function JobCard({
         },
       ].filter(section => section.visible);
       return (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid={`job-workspace-overview-${job.id}`}>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start" data-testid={`job-workspace-overview-${job.id}`}>
           <section className="rounded-2xl border border-border bg-card p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
